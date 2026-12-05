@@ -51,15 +51,14 @@ Autolog/
 │   ├── INTERFACES (CANVA)/        # Wireframes HTML de referencia
 │   └── package.json
 ├── PRUEBAS/
-│   ├── playwright/                # Pruebas E2E de interfaz (Playwright)
+│   ├── 01-SERVICIOS/              # Postman: colección, entorno, plan (TESTSERVICES.md) y resultados
+│   ├── 02-RENDIMIENTO/            # JMeter: .jmx, seed, usuarios.csv, resultados.jtl, reporte_html
+│   ├── 03-INTERFAZ/               # Playwright (playwright/tests/*.spec.js) + GUIA_KATALON.md
 │   ├── logs/                      # Logs de ejecución E2E (errores / exitosas / reporte)
-│   ├── RENDIMIENTO/               # Pruebas de carga y estrés con JMeter
-│   ├── GUIA_KATALON.md
 │   └── Ejemplos/                  # Planes de prueba de referencia (PDF)
 ├── EXPLICACION/                   # Explicaciones y análisis de resultados de pruebas
-├── TESTSERVICES.md                # Plan de pruebas de servicios (API)
-├── RESULTADOS_TEST_SERVICES.md    # Resultados de las pruebas de servicios
-├── Autolog.postman_*.json         # Colección y entorno Postman
+├── Compromisos Autolog.docx       # Compromisos acordados en las reuniones con los docentes
+├── resumen pendientes autolog.xlsx # Requisitos de la cátedra + avance % + hoja "Compromisos"
 └── ERS_AutoLog_1.0.0.pdf          # Especificación de Requisitos del Sistema
 ```
 
@@ -293,7 +292,9 @@ pendiente → en_proceso → finalizada
 - **Señal de Agenda**: en `agendas/signals.py` pero puede no estar registrada en `apps.py`
 - **Duplicado en `usuarios/urls.py`**: `router.register('clientes', ...)` aparece dos veces
 - **Código legacy comentado**: varias vistas con versiones anteriores sin limpiar
-- **`print()` / `console.log` de debug**: presentes en producción
+- **`print()` / `console.log` de debug**: presentes en producción (~20 `print()` en el backend y ~80 `console.log` en el frontend)
+- **Estado "vencido" de OT** (compromiso del 26/02/2026): no existe; los estados siguen siendo `pendiente / en_proceso / finalizada / anulada`
+- **Pantalla de registro de cliente** (`components/registro/form-clientes/`): ninguno de los cambios pedidos el 03/03/2026 está aplicado (ver la sección "Compromisos con los docentes")
 
 ---
 
@@ -303,23 +304,79 @@ El trabajo actual se centra en **pruebas y calidad**, no en nuevas funcionalidad
 
 | Tipo | Herramienta | Ubicación | Estado |
 |---|---|---|---|
-| Interfaz / E2E | Playwright (+ guía Katalon) | `PRUEBAS/playwright/`, `PRUEBAS/logs/` | Ejecutadas, logs de errores y exitosas registrados |
-| Servicios (API) | Postman | `TESTSERVICES.md`, `RESULTADOS_TEST_SERVICES.md`, `Autolog.postman_*.json` | Ejecutadas y documentadas (incluye fix D2 en `agendas/views.py`) |
-| Rendimiento (carga) | JMeter 5.6.3 | `PRUEBAS/RENDIMIENTO/`, análisis en `EXPLICACION/PRUEBAS_RENDIMIENTO.md` | Ejecutada (08/10/2026) |
-| Rendimiento (estrés) | JMeter (grupo 04 del `.jmx`) | `PRUEBAS/RENDIMIENTO/` | **Pendiente**: el grupo está deshabilitado en el plan |
+| Interfaz / E2E | Playwright (+ guía Katalon) | `PRUEBAS/03-INTERFAZ/`, `PRUEBAS/logs/` | Ejecutadas el 11/04/2026: 36 casos → 30 OK, 6 omitidos, 0 fallidos. **Falta** el documento de plan de interfaz y los videos |
+| Servicios (API) | Postman | `PRUEBAS/01-SERVICIOS/` | Ejecutadas el 11/05/2026: 5 casos (AU-01, VH-04, OT-01, OT-04, TU-02), defectos D1–D3, fix D2 en `agendas/views.py`. **Falta** revisar la cobertura ≥ 80 % de RF de negocio y grabar el video |
+| Rendimiento (carga) | JMeter 5.6.3 | `PRUEBAS/02-RENDIMIENTO/`, análisis en `EXPLICACION/PRUEBAS_RENDIMIENTO.md` | Ejecutada (08/10/2026) |
+| Rendimiento (estrés) | JMeter (grupo 04 del `.jmx`) | `PRUEBAS/02-RENDIMIENTO/` | **Pendiente**: el grupo está deshabilitado en el plan |
+| Medición de 1 característica de calidad | — | — | **Sin iniciar** |
 
 ### Pruebas de rendimiento (JMeter)
 - Datos de prueba: `seed_rendimiento.py` crea "Taller Rendimiento" (`taller_id=1`, `agenda_id=1`), el técnico `tecnico_perf` y 100 clientes `cliente_perfNNN` (contraseña `Perf2025!`), y genera `usuarios.csv`
-- Se ejecuta desde `PRUEBAS/RENDIMIENTO/`: `jmeter -n -t Autolog_Rendimiento.jmx -l resultados.jtl -e -o reporte_html`
+- Se ejecuta desde `PRUEBAS/02-RENDIMIENTO/`: `jmeter -n -t Autolog_Rendimiento.jmx -l resultados.jtl -e -o reporte_html`
 - **Resultado de la carga:** 2510 requests, 0 % de errores, p95 global de 193 ms → cumple RNF-RD-02 (< 2 s) y RNF-RD-03 (100 usuarios; el pico real fue de unos 33 hilos simultáneos)
 - **Cuello de botella detectado:** `GET /api/talleres/{id}/vehiculos/` (promedio 390 ms, p95 704 ms). Causa: N+1 en `VehiculoSerializer`, que serializa el historial completo de OT y la marca con todos sus modelos por cada vehículo. Optimización pendiente (`prefetch_related` / serializer liviano / paginación)
 - La corrida dejó 50 OT extra en la base (las creó el grupo 02), así que las corridas siguientes no son exactamente comparables
 - Limitación del entorno: SQLite + `runserver` + JMeter en la misma PC
 
-### Próximos pasos
-1. Habilitar el grupo 04 y correr el estrés subiendo `-Jusuarios_estres` hasta un error del 15–20 %
-2. (Opcional) Optimizar `/talleres/{id}/vehiculos/` y volver a medir para documentar el antes y el después
-3. Redactar la sección de resultados de rendimiento en el informe
+---
+
+## Requisitos de la cátedra y compromisos con los docentes
+
+Fuentes: `resumen pendientes autolog.xlsx` (avance por requisito; tiene una hoja "Compromisos" con el estado de cada uno) y `Compromisos Autolog.docx` (minutas de las reuniones). Estado verificado contra el código y el historial de git al **02/12/2026**.
+
+### Avance por requisito para aprobar
+
+| Requisito | Avance | Qué falta |
+|---|---|---|
+| **Regularización:** aplicación andando con todos los compromisos implementados | 70 % | Compromisos del 03/03/2026 (registro), estado "vencido" de OT, Presupuestos y PracticaDeMantenimiento |
+| Plan de pruebas | 40 % | Hay plan de servicios y de rendimiento; falta el de interfaz y unificarlos (el alcance pedido no está claro: figura con "???" en el Excel) |
+| Pruebas de código estático | 100 % | — |
+| Set de pruebas de servicios (Postman) | 90 % | Confirmar la cobertura ≥ 80 % de los RF de negocio (hoy son 5 casos), subir a Drive y grabar el video |
+| Pruebas de rendimiento (JMeter) | 60 % | Prueba de estrés, video (y, opcional, optimizar `/talleres/{id}/vehiculos/`) |
+| Pruebas de interfaces gráficas | 60 % | Documento de plan, revisar los 6 casos omitidos, videos, subir a Drive y avisar por mail |
+| Medición de 1 característica de calidad | 0 % | Documento con objetivo, árbol de RNF y conclusiones + Excel de mediciones. Sugerido: Eficiencia de desempeño (ISO 25010), reutilizando los datos de JMeter |
+
+Cada entrega de pruebas lleva **videos** de la ejecución y se sube a la carpeta de Drive de la cátedra.
+
+### Compromisos por reunión
+
+**18/11/2025**
+- [~] Completar todos los RF y RNF de la ERS: el núcleo está hecho; faltan Presupuestos, PracticaDeMantenimiento, el estado "vencido" y los RNF de infraestructura (Docker, backup, HTTPS), que no tienen evidencia en el repo
+- [~] Pruebas de rendimiento, servicios e interfaces: ver la tabla de arriba
+- [ ] Métricas: elegir una característica de calidad o RNF y verificarla con una aplicación
+- [ ] Documento con las tecnologías usadas en cada entrega (Postman, JMeter 5.6.3, Playwright, Katalon)
+- [ ] Video explicativo de la problemática y la solución, con demo y explicación de las métricas
+- [~] Detalle de avances (el Excel y este archivo)
+
+**26/02/2026** (resueltos casi todos en los commits del 28/02 al 03/03/2026)
+- [x] Validar y normalizar formatos en los formularios de entrada
+- [x] Formato de las alertas de error (se eliminaron los `alert()`)
+- [x] Nueva OT desde el taller: mostrar solo el nombre del cliente y como detalle los datos necesarios
+- [x] Formularios responsivos (nuevo cliente, nuevo vehículo, configuración)
+- [ ] Estado "vencido"/"superado" de la OT cuando el cliente no se presentó
+- [x] Validación de contraseñas (longitud mínima y al menos una mayúscula)
+- [x] App responsiva, sobre todo la parte del cliente
+- [~] Módulo de notificaciones completo. Falta confirmar que la ERS aclare que se usa la fecha estimada y no el kilometraje
+
+**03/03/2026**: pantalla de registro de cliente (`form-clientes`). Nada aplicado todavía.
+- [ ] Etiquetas "Nombres" y "Apellidos" (hoy dicen "Nombre" y "Apellido")
+- [ ] Usar DNI o mail como identificador y sacar el `username`, que hoy es obligatorio
+- [ ] Marcar visualmente los campos obligatorios
+- [ ] "Ojo" para ver la contraseña
+- [ ] El teléfono no debe ser único (hoy `Usuario.telefono` tiene `unique=True`). Si se cambia, también hay que ajustar en la ERS el requisito CL de prevención de duplicados por teléfono
+- [ ] Campo DNI con el tamaño justo (hoy ocupa todo el ancho y no limita la longitud)
+- [~] Validar el email o el teléfono: hay validación de formato; falta confirmar si se pedía una verificación real
+- [ ] Botones Aceptar / Cancelar (hoy solo existe "Registrar cliente")
+
+Referencias: `[x]` cumplido · `[~]` parcial · `[ ]` pendiente
+
+### Próximos pasos (por prioridad)
+1. Cambios de la pantalla de registro (03/03/2026) y estado "vencido" de OT → cierra la regularización
+2. Prueba de estrés: habilitar el grupo 04 y subir `-Jusuarios_estres` hasta un error del 15–20 %
+3. Plan de pruebas de interfaz y revisión de la cobertura de servicios (≥ 80 % de los RF de negocio)
+4. Medición de una característica de calidad (documento + Excel)
+5. Videos de cada tipo de prueba, el documento de tecnologías y el video final con la demo
+6. (Opcional) Optimizar `/talleres/{id}/vehiculos/` y volver a medir para documentar el antes y el después
 
 ---
 
