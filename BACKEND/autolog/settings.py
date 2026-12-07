@@ -112,6 +112,16 @@ AUTH_PASSWORD_VALIDATORS = [
     },
 ]
 
+# Hash de contraseñas: Argon2id con parámetros de OWASP (ver autolog/hashers.py).
+# Los demás quedan para verificar contraseñas guardadas con algoritmos anteriores;
+# Django las convierte a Argon2id la próxima vez que el usuario inicia sesión.
+PASSWORD_HASHERS = [
+    "autolog.hashers.Argon2idOWASPPasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher",
+    "django.contrib.auth.hashers.ScryptPasswordHasher",
+]
+
 
 # Internationalization
 # https://docs.djangoproject.com/en/5.2/topics/i18n/

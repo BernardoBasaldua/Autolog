@@ -229,6 +229,7 @@ pendiente → en_proceso → finalizada
 - **Locale**: `es-AR` (backend y frontend)
 - **CORS**: `CORS_ALLOW_ALL_ORIGINS = True` (solo desarrollo, cambiar en producción)
 - **Teléfonos**: normalización automática a E.164 (`+54...`) via `normalize_ar_phone_to_e164()`
+- **Contraseñas**: Argon2id con parámetros OWASP (m=19 MiB, t=2, p=1) en `autolog/hashers.py` + `PASSWORD_HASHERS` (desde el 06/12/2026; antes PBKDF2 de Django, unas 14 veces más lento por login). Los hashes PBKDF2 existentes se migran solos al próximo login. `autolog/settings_pbkdf2.py` existe **solo** para medir el "antes" en las pruebas de rendimiento
 - **Google Client ID**: actualmente hardcodeado en `settings.py` y `login.ts` → mover a variables de entorno
 - **WhatsApp**: configurado por env vars `WHATSAPP_TOKEN` y `WHATSAPP_PHONE_NUMBER_ID`
 
@@ -306,17 +307,19 @@ El trabajo actual se centra en **pruebas y calidad**, no en nuevas funcionalidad
 |---|---|---|---|
 | Interfaz / E2E | Playwright (+ guía Katalon) | `PRUEBAS/03-INTERFAZ/`, `PRUEBAS/logs/` | Ejecutadas el 11/04/2026: 36 casos → 30 OK, 6 omitidos, 0 fallidos. **Falta** el documento de plan de interfaz y los videos |
 | Servicios (API) | Postman | `PRUEBAS/01-SERVICIOS/` | Ejecutadas el 11/05/2026: 5 casos (AU-01, VH-04, OT-01, OT-04, TU-02), defectos D1–D3, fix D2 en `agendas/views.py`. **Falta** revisar la cobertura ≥ 80 % de RF de negocio y grabar el video |
-| Rendimiento (carga) | JMeter 5.6.3 | `PRUEBAS/02-RENDIMIENTO/`, análisis en `EXPLICACION/PRUEBAS_RENDIMIENTO.md` | Ejecutada (08/10/2026) |
-| Rendimiento (estrés) | JMeter (grupo 04 del `.jmx`) | `PRUEBAS/02-RENDIMIENTO/` | **Pendiente**: el grupo está deshabilitado en el plan |
-| Medición de 1 característica de calidad | — | — | **Sin iniciar** |
+| Rendimiento (carga) | JMeter 5.6.3 | `PRUEBAS/02-RENDIMIENTO/`, informe en `EXPLICACION/PRUEBAS_RENDIMIENTO.md` | Ejecutada el 06/12/2026 (carga_10, carga_100, pico_login_100), PBKDF2 vs Argon2id. **Falta** el video |
+| Rendimiento (estrés) | JMeter (grupo 04 del `.jmx`) | `PRUEBAS/02-RENDIMIENTO/` | Ejecutada el 06/12/2026 (25 a 500 usuarios, con repeticiones cerca del quiebre). **Falta** el video |
+| Medición de 1 característica de calidad | JMeter + Excel | `EXPLICACION/MEDICION_EFICIENCIA_DESEMPENO.md`, `PRUEBAS/02-RENDIMIENTO/Mediciones_Eficiencia_Desempeno.xlsx` | Hecha: Eficiencia de desempeño (ISO/IEC 25010:2011). Revisar y subir |
 
 ### Pruebas de rendimiento (JMeter)
-- Datos de prueba: `seed_rendimiento.py` crea "Taller Rendimiento" (`taller_id=1`, `agenda_id=1`), el técnico `tecnico_perf` y 100 clientes `cliente_perfNNN` (contraseña `Perf2025!`), y genera `usuarios.csv`
-- Se ejecuta desde `PRUEBAS/02-RENDIMIENTO/`: `jmeter -n -t Autolog_Rendimiento.jmx -l resultados.jtl -e -o reporte_html`
-- **Resultado de la carga:** 2510 requests, 0 % de errores, p95 global de 193 ms → cumple RNF-RD-02 (< 2 s) y RNF-RD-03 (100 usuarios; el pico real fue de unos 33 hilos simultáneos)
-- **Cuello de botella detectado:** `GET /api/talleres/{id}/vehiculos/` (promedio 390 ms, p95 704 ms). Causa: N+1 en `VehiculoSerializer`, que serializa el historial completo de OT y la marca con todos sus modelos por cada vehículo. Optimización pendiente (`prefetch_related` / serializer liviano / paginación)
-- La corrida dejó 50 OT extra en la base (las creó el grupo 02), así que las corridas siguientes no son exactamente comparables
-- Limitación del entorno: SQLite + `runserver` + JMeter en la misma PC
+- Instructivo completo en `PRUEBAS/02-RENDIMIENTO/README_RENDIMIENTO.md`. Requiere `BACKEND/venv`, JMeter en `C:\apache-jmeter-5.6.3` y Java (Temurin 21 JRE)
+- Datos: `seed_rendimiento.py` crea "Taller Rendimiento" (`taller_id=1`, `agenda_id=1`), `tecnico_perf`, un cliente auxiliar con permiso y N clientes `cliente_perfNNN` (contraseña `Perf2025!`). Bases limpias por variante en `bases/` (`base_carga_100_<pbkdf2|argon2>`, `base_estres_1000_<...>`; no se versionan)
+- Ejecución: `ejecutar_serie.ps1 -Variante argon2|pbkdf2` (o `ejecutar_escenario.ps1` para uno suelto). Cada corrida restaura la base, levanta Django, mide CPU y memoria y deja su carpeta en `resultados/`. `validez.json` marca inválida la corrida si Windows entró en espera moderna (pasó el 05/12; esas corridas están en `resultados_descartadas/`). **Correr con el equipo enchufado, pantalla encendida y tapa abierta**
+- El `.jmx` cubre 34 de 42 endpoints de negocio (80,95 %, ver `MATRIZ_COBERTURA.md`), asigna una fila del CSV por hilo y verifica código, duración ≤ 2 s y contenido de cada respuesta
+- **Resultados (06/12/2026):** con 100 clientes concurrentes el grupo de clientes no tiene errores; el ~1,5 % de error de `carga_100` viene de 5 listados del taller sin paginar (`/talleres/{id}/clientes/`, `/clientes/`, `/tecnicos/{id}/ordenes_del_taller/`, `/vehiculo/`, `/talleres/{id}/vehiculos/`; p95 de 3,3 a 7,5 s con 10 técnicos). Con Argon2id el p95 del login bajó de 1288 a 113 ms y la saturación en estrés pasó de 75–100 usuarios a 200–300
+- **Cuello de botella pendiente:** esos 5 listados (N+1 en los serializers y sin paginación). Optimización opcional: `select_related` / `prefetch_related` / serializer liviano / paginación
+- Limitaciones del entorno: SQLite (`database is locked` con escrituras concurrentes), `runserver` (cola de 10 conexiones: una ráfaga de 100 logins simultáneos se rechaza en ~90 %) y JMeter en la misma PC
+- Historial: la corrida del 08/10/2026 (2510 requests, p95 193 ms) tuvo un pico real de 39 hilos, no de 100, y no demostraba RNF-RD-03
 
 ---
 
@@ -332,9 +335,9 @@ Fuentes: `resumen pendientes autolog.xlsx` (avance por requisito; tiene una hoja
 | Plan de pruebas | 40 % | Hay plan de servicios y de rendimiento; falta el de interfaz y unificarlos (el alcance pedido no está claro: figura con "???" en el Excel) |
 | Pruebas de código estático | 100 % | — |
 | Set de pruebas de servicios (Postman) | 90 % | Confirmar la cobertura ≥ 80 % de los RF de negocio (hoy son 5 casos), subir a Drive y grabar el video |
-| Pruebas de rendimiento (JMeter) | 60 % | Prueba de estrés, video (y, opcional, optimizar `/talleres/{id}/vehiculos/`) |
+| Pruebas de rendimiento (JMeter) | 90 % | Video de la ejecución y subir a Drive. Opcional: optimizar los 5 listados del taller y volver a medir |
 | Pruebas de interfaces gráficas | 60 % | Documento de plan, revisar los 6 casos omitidos, videos, subir a Drive y avisar por mail |
-| Medición de 1 característica de calidad | 0 % | Documento con objetivo, árbol de RNF y conclusiones + Excel de mediciones. Sugerido: Eficiencia de desempeño (ISO 25010), reutilizando los datos de JMeter |
+| Medición de 1 característica de calidad | 90 % | Hecha (Eficiencia de desempeño, documento + Excel con la comparación PBKDF2 vs Argon2id). Falta revisión del equipo, subir a Drive y explicarla en el video final |
 
 Cada entrega de pruebas lleva **videos** de la ejecución y se sube a la carpeta de Drive de la cátedra.
 
@@ -372,11 +375,11 @@ Referencias: `[x]` cumplido · `[~]` parcial · `[ ]` pendiente
 
 ### Próximos pasos (por prioridad)
 1. Cambios de la pantalla de registro (03/03/2026) y estado "vencido" de OT → cierra la regularización
-2. Prueba de estrés: habilitar el grupo 04 y subir `-Jusuarios_estres` hasta un error del 15–20 %
-3. Plan de pruebas de interfaz y revisión de la cobertura de servicios (≥ 80 % de los RF de negocio)
-4. Medición de una característica de calidad (documento + Excel)
-5. Videos de cada tipo de prueba, el documento de tecnologías y el video final con la demo
-6. (Opcional) Optimizar `/talleres/{id}/vehiculos/` y volver a medir para documentar el antes y el después
+2. Plan de pruebas de interfaz y revisión de la cobertura de servicios (≥ 80 % de los RF de negocio)
+3. Videos de cada tipo de prueba (rendimiento: seguir `README_RENDIMIENTO.md`), el documento de tecnologías y el video final con la demo
+4. Consultar a la cátedra qué significa "tiempo mínimo de una petición individual" en la consigna de rendimiento
+5. (Opcional) Optimizar los 5 listados del taller sin paginar y volver a medir
+6. (Opcional) Borrar las acciones rotas `tecnicos/{id}/crear_orden|actualizar_orden|eliminar_orden` (usan el campo `tecnico` retirado de `OrdenDeTrabajo`) y corregir el alta de cliente desde el técnico (teléfono vacío)
 
 ---
 
