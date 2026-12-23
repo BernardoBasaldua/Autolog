@@ -15,7 +15,8 @@
 # (una suspensión a mitad de una corrida invalida los resultados). Cerrar la tapa igual suspende.
 param(
     [ValidateSet('argon2', 'pbkdf2')][string]$Variante = 'argon2',
-    [ValidateSet('todo', 'carga', 'estres')][string]$Solo = 'todo',
+    # 'rampa' corre solo la rampa continua de estrés (0 a 500 usuarios en ~9 min), que no entra en 'todo'.
+    [ValidateSet('todo', 'carga', 'estres', 'rampa')][string]$Solo = 'todo',
     [string[]]$Nombres = @()
 )
 
@@ -42,6 +43,12 @@ if ($Solo -in 'todo', 'estres') {
     }
 }
 $Nombres = @($Nombres | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+# Rampa continua: un usuario nuevo por segundo hasta 500, un minuto de meseta y fin por tiempo.
+# Muestra en una sola corrida a partir de cuántos usuarios el sistema se degrada (ver grafico_actividad.py).
+# autoflush escribe cada muestra al .jtl en el momento, para que el gráfico en vivo no se atrase.
+if ($Solo -eq 'rampa' -or 'rampa_500' -in $Nombres) {
+    $corridas += @{ n = 'rampa_500'; base = $baseEstres; csv = $csvEstres; props = 'usuarios=0,usuarios_taller=0,usuarios_login=0,usuarios_estres=500,rampup_estres=500,loops_estres=-1,duracion_estres=560,jmeter.save.saveservice.autoflush=true' }
+}
 if ($Nombres.Count -gt 0) { $corridas = @($corridas | Where-Object { $_.n -in $Nombres }) }
 
 Add-Type -Namespace AutoLog -Name Energia -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint esFlags);'

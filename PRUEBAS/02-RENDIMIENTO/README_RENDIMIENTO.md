@@ -1,6 +1,6 @@
 # Reproducir las pruebas de rendimiento de AutoLog
 
-Abrí PowerShell en la raíz del repositorio. Para grabar el video, mostrá la base y el CSV del escenario, ejecutá el escenario elegido y abrí su `validez.json`, `resumen.md` y `reporte_html/index.html`. El Excel permite revisar las corridas juntas.
+Abrí PowerShell en la raíz del repositorio. Para grabar el video, mostrá la base y el CSV del escenario, ejecutá el escenario elegido con el gráfico en vivo abierto (sección 4) y abrí su `validez.json`, `resumen.md`, `grafico_actividad.html` y `reporte_html/index.html`. El Excel permite revisar las corridas juntas.
 
 ## 1. Prepará el entorno
 
@@ -75,6 +75,7 @@ El plan `Autolog_Rendimiento.jmx` ejecuta los grupos habilitados en secuencia. U
 | `carga_100` | 100 / 30 / 10 | 10 / 30 / 5 | 100 / 60 / 1, barrera 1 | Desactivado | Carga | Medir tiempos, errores, recursos y concurrencia efectiva en la carga objetivo. |
 | `pico_login_100` | Desactivado | Desactivado | 100 / 1 / 1, barrera 100 | Desactivado | Carga | Aislar el efecto de una ráfaga de autenticación. |
 | `estres_N` con N = 25, 50, 75, 100, 150, 200, 300, 400 y 500 | Desactivado | Desactivado | Desactivado | N / 10 / 5 | Estrés | Localizar la saturación del perfil de consultas de cliente, que empieza con un login por hilo. |
+| `rampa_500` | Desactivado | Desactivado | Desactivado | 500 / 500 / sin fin, 560 s en total | Estrés | Mostrar en una sola corrida a partir de cuántos usuarios se degrada el sistema: un usuario nuevo por segundo y un minuto de meseta. No entra en `-Solo todo`. |
 
 ### Propiedades `-J` del plan
 
@@ -99,7 +100,8 @@ El script recibe `clave=valor` en `-JmeterProps` y agrega el prefijo `-J`. Los s
 | `login_simultaneos` | `1` | 03, tamaño de la barrera de sincronización de login, con espera máxima de 60 s. |
 | `usuarios_estres` | `0` | 04, hilos de estrés. |
 | `rampup_estres` | `10` | 04, segundos de ramp-up. |
-| `loops_estres` | `5` | 04, iteraciones por hilo. |
+| `loops_estres` | `5` | 04, iteraciones por hilo. `-1` repite sin fin hasta `duracion_estres`. |
+| `duracion_estres` | `86400` | 04, duración máxima del grupo en segundos (ramp-up + meseta). Obligatoria con `loops_estres=-1`. |
 | `taller_id` | `1` | 01 y 02, taller del seed. |
 | `agenda_id` | `1` | 02, agenda del taller. |
 | `tecnico_id` | `1` | 02, PK de `AdministradorTecnico`. |
@@ -108,12 +110,13 @@ El script recibe `clave=valor` en `-JmeterProps` y agrega el prefijo `-J`. Los s
 
 ## 4. Ejecutá y revisá la evidencia
 
-Desde la raíz del repo, elegí `-Variante argon2` (valor por defecto) o `-Variante pbkdf2`. La serie elige el snapshot y el módulo correspondientes y agrega el sufijo a cada nombre. Para seleccionar un subconjunto, pasá nombres base con `-Nombres` o usá `-Solo carga` o `-Solo estres`. Si combinás ambos filtros, se ejecuta la intersección. Revisá los códigos de salida porque la serie continúa con el escenario siguiente.
+Desde la raíz del repo, elegí `-Variante argon2` (valor por defecto) o `-Variante pbkdf2`. La serie elige el snapshot y el módulo correspondientes y agrega el sufijo a cada nombre. Para seleccionar un subconjunto, pasá nombres base con `-Nombres` o usá `-Solo carga`, `-Solo estres` o `-Solo rampa`. Si combinás ambos filtros, se ejecuta la intersección. Revisá los códigos de salida porque la serie continúa con el escenario siguiente.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\PRUEBAS\02-RENDIMIENTO\ejecutar_serie.ps1 -Variante argon2
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\PRUEBAS\02-RENDIMIENTO\ejecutar_serie.ps1 -Variante pbkdf2
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\PRUEBAS\02-RENDIMIENTO\ejecutar_serie.ps1 -Variante argon2 -Nombres 'carga_100,estres_50'
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\PRUEBAS\02-RENDIMIENTO\ejecutar_serie.ps1 -Variante argon2 -Solo rampa
 ```
 
 Para una repetición, llamá al ejecutor de escenario con el mismo snapshot, CSV, módulo y propiedades. Nombrá la corrida `<escenario>_<variante>_repK`, con K = 2, 3, etc. El nombre sin ese sufijo indica la primera ejecución. `-SettingsModule` tiene por defecto `autolog.settings` y el valor efectivo queda en `escenario.json` como `settings_django`.
@@ -138,6 +141,7 @@ El ejecutor restaura la base, inicia Django con `--noreload`, muestrea recursos 
 | `recursos.csv` | Serie temporal UTC de CPU total, CPU y memoria privada de Django y JMeter, y memoria disponible. |
 | `resultados.jtl` | CSV de muestras JMeter con tiempos, labels, aserciones y recuentos de hilos. |
 | `reporte_html/index.html` | Panel JMeter con solicitudes, percentiles, errores y throughput. |
+| `grafico_actividad.html` | Usuarios activos, respuestas correctas y errores por segundo, mediana y p95, y CPU en paneles alineados por tiempo, con el caudal máximo y el punto de quiebre marcados. |
 | `resumen.md` y `resumen.json` | Estadísticas globales y por label, categorías de error, hilos y resúmenes de recursos. |
 | `jmeter.log`, `jmeter.stdout.log`, `jmeter.stderr.log`, `servidor.stdout.log`, `servidor.stderr.log` | Diagnóstico del generador y del servidor. |
 
@@ -149,6 +153,22 @@ python .\PRUEBAS\02-RENDIMIENTO\generar_mediciones.py --incluir-smoke
 ```
 
 El segundo comando reproduce el alcance del Excel entregado, con las 30 corridas válidas de `resultados/`. Omití `--incluir-smoke` para generar el Excel de carga y estrés con 28 corridas. Cerrá el Excel antes de regenerarlo. La comparación y los gráficos de estrés usan la mediana por nivel y variante. La hoja **Estrés** conserva además cada ejecución. **Métricas ISO 25010** evalúa Argon2id e incluye los valores anteriores con PBKDF2.
+
+### Gráfico de actividad en vivo
+
+`grafico_actividad.py` dibuja la corrida al estilo de Locust. El ejecutor genera la versión estática en cada carpeta. Para verla mientras corre JMeter, abrí otra consola **antes** de lanzar el escenario:
+
+```powershell
+cd .\PRUEBAS\02-RENDIMIENTO
+..\..\BACKEND\venv\Scripts\python.exe grafico_actividad.py --vivo
+```
+
+Se abre `http://127.0.0.1:8089`, que espera la próxima carpeta de `resultados/` (o toma la corrida en curso) y se actualiza cada 2 s. Cada punto resume los últimos 10 s. Marca el **caudal máximo** (si después se suman usuarios y el caudal no crece, el servidor está saturado) y el **quiebre**: el primer momento en que el p95 supera `umbral_ms` o los errores superan el 1 % durante 5 s seguidos. Los criterios se cambian con `--ventana`, `--sostenido`, `--error-max` y `--umbral`. Para regenerar el estático de una corrida: `grafico_actividad.py resultados\<carpeta>`.
+
+- **Detener corrida** (solo en vivo): le envía a JMeter la orden `Shutdown` por su puerto UDP (4445). JMeter deja terminar las peticiones en curso y el ejecutor cierra todo normalmente: reporte, resumen y gráfico con los datos hasta ese momento. `validez.json` registra `detenida_manualmente`. Si tarda, **Cortar ya** envía `StopTestNow`. Es la forma segura de cortar: cerrar la consola o apretar Ctrl+C deja a Django ocupando el puerto 8000 y la corrida sin `validez.json`.
+- **Reproducir** (con la corrida terminada, en vivo o en el HTML estático): repite la corrida a ×1, ×5, ×10, ×20 o ×60, con una barra para saltar a cualquier momento. Los recuadros muestran los valores exactos de cada instante y el encabezado indica «Reproducción ×N de la corrida grabada». Sirve para el video sin esperar los 10 minutos de la rampa; aclaralo en la narración.
+
+La rampa escribe el JTL con `jmeter.save.saveservice.autoflush=true` para que el gráfico no se atrase. El gráfico en vivo corre en el mismo equipo y consume algo de CPU, igual que el navegador.
 
 ## 5. Controlá la validez
 

@@ -110,3 +110,8 @@ client_secret*.json
 
 #whatsapp
 #.env
+
+# Pruebas de rendimiento: corridas locales (pesadas, no se versionan)
+PRUEBAS/02-RENDIMIENTO/resultados/
+PRUEBAS/02-RENDIMIENTO/resultados_descartadas/*/
+PRUEBAS/02-RENDIMIENTO/bases/

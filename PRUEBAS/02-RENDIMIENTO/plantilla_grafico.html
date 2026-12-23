@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Actividad de la corrida · AutoLog</title>
+<!-- Plantilla de grafico_actividad.py: __MODO__ y los datos se reemplazan al generar la página. -->
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-1: #ffffff; --page: #f9f9f9;
+  --text-primary: #191919; --text-secondary: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
+  --series-1: #257de0; --series-2: #f47230; --critical: #dc3c3d; --good: #0aac23;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --surface-1: #191919; --page: #0b0b0b;
+    --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+    --series-1: #338ced; --series-2: #e76624;
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --surface-1: #191919; --page: #0b0b0b;
+  --text-primary: #efefef; --text-secondary: #9c9c9c;
+  --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+  --series-1: #338ced; --series-2: #e76624;
+}
+body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+.viz-root { background: var(--page); color: var(--text-primary); min-height: 100vh; padding: 20px 24px 32px; box-sizing: border-box; }
+header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+.sub { color: var(--text-secondary); font-size: 13px; }
+.estado { font-size: 12px; color: var(--text-secondary); border: 1px solid var(--border); background: var(--surface-1); border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
+.estado .punto { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--axis); vertical-align: 1px; }
+.estado.vivo .punto { background: var(--good); animation: latido 1.6s ease-in-out infinite; }
+@keyframes latido { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .estado.vivo .punto { animation: none; } }
+.estado.repro .punto { background: var(--series-1); }
+.controles { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
+.controles[hidden] { display: none; }
+button.ctrl, select { font: inherit; font-size: 13px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); }
+button.ctrl { padding: 6px 12px; cursor: pointer; }
+button.ctrl:hover { border-color: var(--axis); }
+button.ctrl:disabled { opacity: .5; cursor: default; }
+button.peligro { border-color: var(--critical); }
+button.peligro .ico { color: var(--critical); }
+select { padding: 5px 8px; margin-left: 4px; }
+input[type="range"] { flex: 1; min-width: 160px; accent-color: var(--series-1); }
+button.ctrl:focus-visible, select:focus-visible, input[type="range"]:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 16px 0 8px; }
+.tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
+.tile .etq { font-size: 12px; color: var(--text-secondary); }
+.tile .valor { font-size: 24px; font-weight: 600; margin-top: 2px; }
+.tile .det { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+.icono-critico { color: var(--critical); }
+.icono-ok { color: var(--good); }
+.criterio { font-size: 12px; color: var(--text-secondary); margin: 0 0 12px; }
+.panel { background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px 4px; margin-bottom: 10px; }
+.panel-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
+.panel h2 { font-size: 14px; font-weight: 600; margin: 0; }
+.nota { font-size: 12px; color: var(--text-secondary); }
+.leyenda { display: flex; gap: 16px; font-size: 12px; color: var(--text-secondary); }
+.leyenda span::before { content: ""; display: inline-block; width: 16px; border-top: 2px solid var(--c); vertical-align: middle; margin-right: 6px; }
+canvas { display: block; width: 100%; height: 140px; outline: none; touch-action: none; }
+.panel:last-of-type canvas { height: 160px; }
+canvas:focus-visible { box-shadow: 0 0 0 2px var(--series-1); border-radius: 4px; }
+#tooltip { position: fixed; pointer-events: none; display: none; z-index: 10; min-width: 200px; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.14); }
+#tooltip .tt-cab { color: var(--text-secondary); margin-bottom: 4px; }
+#tooltip .tt-fila { display: flex; align-items: center; gap: 8px; line-height: 1.6; }
+#tooltip .tt-key { width: 12px; border-top: 2px solid; flex: none; }
+#tooltip .tt-etq { color: var(--text-secondary); flex: 1; }
+#tooltip b { font-variant-numeric: tabular-nums; }
+details { margin-top: 14px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+table { border-collapse: collapse; width: 100%; margin-top: 10px; font-size: 12px; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--grid); }
+th { color: var(--text-secondary); font-weight: 600; }
+th:first-child, td:first-child { text-align: left; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <header>
+    <div>
+      <h1>Actividad de la corrida</h1>
+      <div class="sub" id="subtitulo">AutoLog · pruebas de rendimiento con JMeter</div>
+    </div>
+    <div class="estado" id="estado"><span class="punto"></span><span id="estado-texto"></span></div>
+  </header>
+  <div class="controles" id="barra-detener" hidden>
+    <button type="button" class="ctrl peligro" id="btn-detener"><span class="ico">⏹</span> Detener corrida</button>
+    <button type="button" class="ctrl peligro" id="btn-cortar" hidden><span class="ico">⏹</span> Cortar ya</button>
+    <span class="nota" id="txt-detencion" role="status"></span>
+  </div>
+  <div class="controles" id="barra-repro" hidden>
+    <button type="button" class="ctrl" id="btn-play">▶ Reproducir</button>
+    <label class="nota">Velocidad
+      <select id="sel-vel">
+        <option value="1">×1 (tiempo real)</option>
+        <option value="5">×5</option>
+        <option value="10" selected>×10</option>
+        <option value="20">×20</option>
+        <option value="60">×60</option>
+      </select>
+    </label>
+    <input type="range" id="rango" min="0" max="0" step="1" value="0" aria-label="Momento de la corrida que se muestra">
+    <span class="nota" id="pos-txt"></span>
+    <button type="button" class="ctrl" id="btn-completa" hidden>Ver completa</button>
+  </div>
+  <div class="tiles" id="tiles"></div>
+  <p class="criterio" id="criterio"></p>
+  <div id="paneles"></div>
+  <details id="detalle-tabla">
+    <summary>Ver los datos en una tabla</summary>
+    <table id="tabla"></table>
+  </details>
+  <div id="tooltip" role="status" aria-live="polite"></div>
+</div>
+<script>
+"use strict";
+const MODO = "__MODO__";
+const TOKEN = "__TOKEN__";
+let DATOS = /*__DATOS__*/null;
+// Corrida completa (estática o terminada en vivo): fuente de la reproducción acelerada.
+let COMPLETOS = DATOS && DATOS.acum_p95 ? DATOS : null;
+const rep = { activa: false, reproduciendo: false, vel: 10, pos: 0, mostrado: -1, ultimo: 0, raf: 0 };
+let puntero = null;
+
+const PANELES = [
+  { id: "usuarios", titulo: "Usuarios activos", series: [{ k: "usuarios", etq: "Usuarios", color: "--series-1", dec: 0 }] },
+  { id: "rps", titulo: "Peticiones por segundo", series: [
+      { k: "ok", etq: "Correctas/s", color: "--series-1", dec: 1 },
+      { k: "eps", etq: "⚠ Errores/s", color: "--critical", dec: 1 }] },
+  { id: "tiempos", titulo: "Tiempo de respuesta (ms)", umbral: true, series: [
+      { k: "p50", etq: "Mediana", color: "--series-1", dec: 0 },
+      { k: "p95", etq: "Percentil 95", color: "--series-2", dec: 0 }] },
+  { id: "cpu", titulo: "CPU (% del equipo)", yMax: 100, series: [
+      { k: "cpu_total", etq: "Equipo", color: "--series-1", dec: 0 },
+      { k: "cpu_servidor", etq: "Django", color: "--series-2", dec: 1 }] },
+];
+const M = { izq: 52, der: 120, arr: 10, aba: 8, abaUltimo: 26 };
+const raiz = document.querySelector(".viz-root");
+const tooltip = document.getElementById("tooltip");
+let hover = null;
+
+const num = (v, dec = 0) => v == null ? "—" : v.toLocaleString("es-AR", { minimumFractionDigits: dec, maximumFractionDigits: dec });
+const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+const color = v => getComputedStyle(raiz).getPropertyValue(v).trim();
+
+function paso(max, divisiones) {
+  const bruto = max / divisiones, e = Math.pow(10, Math.floor(Math.log10(bruto))), f = bruto / e;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * e;
+}
+function escalaY(max) {
+  if (!(max > 0)) max = 1;
+  const p = paso(max, 4);
+  return { max: Math.ceil(max / p) * p, paso: p };
+}
+function pasoX(total) {
+  return [5, 10, 15, 30, 60, 120, 300, 600, 1200].find(p => total / p <= 8) || 1800;
+}
+
+function crearPaneles() {
+  const cont = document.getElementById("paneles");
+  PANELES.forEach((p, i) => {
+    const sec = document.createElement("section");
+    sec.className = "panel";
+    const cab = document.createElement("div");
+    cab.className = "panel-cab";
+    const h = document.createElement("h2");
+    h.textContent = p.titulo;
+    cab.appendChild(h);
+    p.nota = document.createElement("span");
+    p.nota.className = "nota";
+    cab.appendChild(p.nota);
+    if (p.series.length > 1) {
+      const ley = document.createElement("div");
+      ley.className = "leyenda";
+      p.series.forEach(s => {
+        const it = document.createElement("span");
+        it.style.setProperty("--c", `var(${s.color})`);
+        it.textContent = s.etq;
+        ley.appendChild(it);
+      });
+      cab.appendChild(ley);
+    }
+    sec.appendChild(cab);
+    const c = document.createElement("canvas");
+    c.tabIndex = 0;
+    c.setAttribute("role", "img");
+    c.setAttribute("aria-label", `${p.titulo}. Usá las flechas para recorrer los valores.`);
+    sec.appendChild(c);
+    cont.appendChild(sec);
+    p.canvas = c;
+    p.ultimo = i === PANELES.length - 1;
+    c.addEventListener("pointermove", ev => moverCursor(p, ev.clientX, ev.clientY));
+    c.addEventListener("pointerleave", ocultarCursor);
+    c.addEventListener("focus", () => { if (hover == null && largo()) hover = largo() - 1; actualizarCursor(p); });
+    c.addEventListener("blur", ocultarCursor);
+    c.addEventListener("keydown", ev => {
+      if (!largo()) return;
+      const d = { ArrowLeft: -1, ArrowRight: 1, Home: -1e9, End: 1e9 }[ev.key];
+      if (d == null) return;
+      ev.preventDefault();
+      hover = Math.max(0, Math.min(largo() - 1, (hover ?? largo() - 1) + d * (ev.shiftKey ? 10 : 1)));
+      actualizarCursor(p);
+    });
+  });
+}
+
+const largo = () => (DATOS && DATOS.t ? DATOS.t.length : 0);
+function dominioX() { return Math.max(largo() - 1, 60); }
+function geometria(p) {
+  const r = p.canvas.getBoundingClientRect();
+  const aba = p.ultimo ? M.abaUltimo : M.aba;
+  return { ancho: r.width, alto: r.height, x0: M.izq, x1: r.width - M.der, y0: M.arr, y1: r.height - aba, rect: r };
+}
+
+function dibujar(p) {
+  const c = p.canvas, g = geometria(p), dpr = window.devicePixelRatio || 1;
+  if (g.ancho <= 0) return;
+  c.width = Math.round(g.ancho * dpr); c.height = Math.round(g.alto * dpr);
+  const ctx = c.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, g.ancho, g.alto);
+  const n = largo(), tMax = dominioX();
+  const X = t => g.x0 + (t / tMax) * (g.x1 - g.x0);
+
+  let maxDato = 0;
+  if (n) p.series.forEach(s => DATOS[s.k].forEach(v => { if (v != null && v > maxDato) maxDato = v; }));
+  let umbralVisible = false;
+  p.nota.textContent = "";
+  if (p.umbral && DATOS && DATOS.umbral) {
+    if (maxDato >= DATOS.umbral * 0.5) { maxDato = Math.max(maxDato, DATOS.umbral * 1.1); umbralVisible = true; }
+    else if (n) p.nota.textContent = `Límite de ${num(DATOS.umbral)} ms fuera de escala: todos los valores están muy por debajo`;
+  }
+  const ey = p.yMax ? { max: p.yMax, paso: 25 } : escalaY(maxDato * 1.05);
+  const Y = v => g.y1 - (v / ey.max) * (g.y1 - g.y0);
+
+  ctx.font = "11px system-ui, -apple-system, 'Segoe UI', sans-serif";
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = color("--grid");
+  ctx.fillStyle = color("--text-secondary");
+  ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  for (let v = 0; v <= ey.max + 1e-9; v += ey.paso) {
+    const y = Math.round(Y(v)) + 0.5;
+    if (v > 0) { ctx.beginPath(); ctx.moveTo(g.x0, y); ctx.lineTo(g.x1, y); ctx.stroke(); }
+    ctx.fillText(num(v, Number.isInteger(ey.paso) ? 0 : Math.min(2, (String(ey.paso).split(".")[1] || "").length)), g.x0 - 6, y);
+  }
+  const px = pasoX(tMax);
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  for (let t = 0; t <= tMax; t += px) {
+    const x = Math.round(X(t)) + 0.5;
+    ctx.beginPath(); ctx.moveTo(x, g.y0); ctx.lineTo(x, g.y1); ctx.stroke();
+    if (p.ultimo) ctx.fillText(mmss(t), x, g.y1 + 6);
+  }
+  ctx.strokeStyle = color("--axis");
+  ctx.beginPath(); ctx.moveTo(g.x0, Math.round(g.y1) + 0.5); ctx.lineTo(g.x1, Math.round(g.y1) + 0.5); ctx.stroke();
+
+  if (umbralVisible) {
+    const y = Math.round(Y(DATOS.umbral)) + 0.5;
+    ctx.setLineDash([4, 4]); ctx.strokeStyle = color("--text-secondary");
+    ctx.beginPath(); ctx.moveTo(g.x0, y); ctx.lineTo(g.x1, y); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = color("--text-secondary"); ctx.textAlign = "left"; ctx.textBaseline = "bottom";
+    ctx.fillText(`Límite ${num(DATOS.umbral)} ms`, g.x0 + 4, y - 3);
+  }
+
+  if (!n) {
+    ctx.fillStyle = color("--text-secondary"); ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.font = "13px system-ui, -apple-system, 'Segoe UI', sans-serif";
+    ctx.fillText(DATOS && DATOS.estado === "esperando" ? "Esperando la corrida…" : "Sin datos todavía", (g.x0 + g.x1) / 2, (g.y0 + g.y1) / 2);
+    return;
+  }
+
+  const marcas = [];
+  if (DATOS.caudal_max) marcas.push({ t: DATOS.caudal_max.t, col: "--text-secondary", txt: `Caudal máx. ${num(DATOS.caudal_max.rps, 1)}/s` });
+  if (DATOS.quiebre) marcas.push({ t: DATOS.quiebre.t, col: "--critical", txt: `⚠ Quiebre · ${num(DATOS.quiebre.usuarios)} usuarios` });
+  marcas.forEach(m => {
+    const x = Math.round(X(m.t)) + 0.5;
+    ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5; ctx.strokeStyle = color(m.col);
+    ctx.beginPath(); ctx.moveTo(x, g.y0); ctx.lineTo(x, g.y1); ctx.stroke(); ctx.setLineDash([]);
+  });
+
+  ctx.lineWidth = 2; ctx.lineJoin = "round"; ctx.lineCap = "round";
+  const finales = [];
+  p.series.forEach(s => {
+    const vals = DATOS[s.k];
+    ctx.strokeStyle = color(s.color);
+    ctx.beginPath();
+    let abierto = false, ult = null;
+    vals.forEach((v, i) => {
+      if (v == null) { abierto = false; return; }
+      const x = X(DATOS.t[i]), y = Y(v);
+      if (abierto) ctx.lineTo(x, y); else { ctx.moveTo(x, y); abierto = true; }
+      ult = { x, y, v };
+    });
+    ctx.stroke();
+    if (ult) finales.push({ y: ult.y, x: ult.x, txt: `${s.etq.replace("⚠ ", "")} ${num(ult.v, s.dec)}` });
+  });
+
+  // Etiquetas directas al final de cada línea, en tinta de texto y sin superponerse.
+  finales.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < finales.length; i++) finales[i].y = Math.max(finales[i].y, finales[i - 1].y + 13);
+  ctx.font = "11px system-ui, -apple-system, 'Segoe UI', sans-serif";
+  ctx.fillStyle = color("--text-secondary"); ctx.textAlign = "left"; ctx.textBaseline = "middle";
+  finales.forEach(f => ctx.fillText(f.txt, g.x1 + 8, Math.min(Math.max(f.y, g.y0 + 5), g.y1 - 2)));
+
+  // Etiquetas de las marcas, encima de las líneas para que nada las tape.
+  if (p.id === "usuarios") {
+    ctx.font = "600 11px system-ui, -apple-system, 'Segoe UI', sans-serif";
+    marcas.forEach((m, i) => {
+      const x = Math.round(X(m.t)) + 0.5, w = ctx.measureText(m.txt).width, y = g.y0 + 2 + i * 17;
+      const tx = x + w + 10 > g.x1 ? x - 7 - w : x + 7;
+      ctx.fillStyle = color("--surface-1"); ctx.fillRect(tx - 4, y - 1, w + 8, 16);
+      ctx.fillStyle = color("--text-primary"); ctx.textAlign = "left"; ctx.textBaseline = "top";
+      ctx.fillText(m.txt, tx, y + 1);
+    });
+  }
+
+  if (hover != null && hover < n) {
+    const x = Math.round(X(DATOS.t[hover])) + 0.5;
+    ctx.lineWidth = 1; ctx.strokeStyle = color("--text-secondary");
+    ctx.beginPath(); ctx.moveTo(x, g.y0); ctx.lineTo(x, g.y1); ctx.stroke();
+    p.series.forEach(s => {
+      const v = DATOS[s.k][hover];
+      if (v == null) return;
+      ctx.beginPath(); ctx.arc(x, Y(v), 4, 0, Math.PI * 2);
+      ctx.fillStyle = color(s.color); ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = color("--surface-1"); ctx.stroke();
+    });
+  }
+}
+
+function dibujarTodo() { PANELES.forEach(dibujar); }
+
+function moverCursor(p, cx, cy) {
+  const n = largo();
+  if (!n) return;
+  const g = geometria(p), tMax = dominioX();
+  const t = ((cx - g.rect.left - g.x0) / (g.x1 - g.x0)) * tMax;
+  hover = Math.max(0, Math.min(n - 1, Math.round(t)));
+  dibujarTodo();
+  mostrarTooltip(cx, cy);
+  puntero = { cx, cy };
+}
+function actualizarCursor(p) {
+  if (hover == null || !largo()) return;
+  dibujarTodo();
+  const g = geometria(p), x = g.rect.left + g.x0 + (DATOS.t[hover] / dominioX()) * (g.x1 - g.x0);
+  mostrarTooltip(x, g.rect.top + 10);
+  puntero = { cx: x, cy: g.rect.top + 10 };
+}
+function ocultarCursor() { hover = null; puntero = null; tooltip.style.display = "none"; dibujarTodo(); }
+
+function mostrarTooltip(cx, cy) {
+  const i = hover;
+  tooltip.replaceChildren();
+  const cab = document.createElement("div");
+  cab.className = "tt-cab";
+  cab.textContent = `${mmss(DATOS.t[i])} · ${num(DATOS.usuarios[i])} usuarios activos`;
+  tooltip.appendChild(cab);
+  const filas = [
+    ["--series-1", "Correctas/s", num(DATOS.ok[i], 1)],
+    ["--critical", "⚠ Errores/s", num(DATOS.eps[i], 1)],
+    [null, `% de error (últimos ${DATOS.ventana} s)`, DATOS.error_pct[i] == null ? "—" : `${num(DATOS.error_pct[i], 2)} %`],
+    ["--series-1", "Mediana", DATOS.p50[i] == null ? "—" : `${num(DATOS.p50[i])} ms`],
+    ["--series-2", "Percentil 95", DATOS.p95[i] == null ? "—" : `${num(DATOS.p95[i])} ms`],
+    ["--series-1", "CPU equipo", DATOS.cpu_total[i] == null ? "—" : `${num(DATOS.cpu_total[i])} %`],
+    ["--series-2", "CPU Django", DATOS.cpu_servidor[i] == null ? "—" : `${num(DATOS.cpu_servidor[i], 1)} %`],
+  ];
+  filas.forEach(([col, etq, val]) => {
+    const f = document.createElement("div"); f.className = "tt-fila";
+    const k = document.createElement("span"); k.className = "tt-key";
+    k.style.borderTopColor = col ? `var(${col})` : "transparent";
+    const e = document.createElement("span"); e.className = "tt-etq"; e.textContent = etq;
+    const b = document.createElement("b"); b.textContent = val;
+    f.append(k, e, b); tooltip.appendChild(f);
+  });
+  tooltip.style.display = "block";
+  const w = tooltip.offsetWidth, h = tooltip.offsetHeight;
+  let x = cx + 16, y = cy + 16;
+  if (x + w > window.innerWidth - 8) x = cx - w - 16;
+  if (y + h > window.innerHeight - 8) y = window.innerHeight - h - 8;
+  tooltip.style.left = `${Math.max(8, x)}px`; tooltip.style.top = `${Math.max(8, y)}px`;
+}
+
+function tile(etq, valor, det, icono) {
+  const d = document.createElement("div"); d.className = "tile";
+  const a = document.createElement("div"); a.className = "etq"; a.textContent = etq;
+  const v = document.createElement("div"); v.className = "valor";
+  if (icono) { const s = document.createElement("span"); s.className = icono[1]; s.textContent = icono[0] + " "; v.appendChild(s); }
+  v.appendChild(document.createTextNode(valor));
+  const b = document.createElement("div"); b.className = "det"; b.textContent = det;
+  d.append(a, v, b);
+  return d;
+}
+
+function renderTiles() {
+  const cont = document.getElementById("tiles");
+  cont.replaceChildren();
+  const r = DATOS && DATOS.resumen;
+  if (!r) return;
+  const enCurso = DATOS.estado === "corriendo" || DATOS.estado === "reproduciendo";
+  const q = DATOS.quiebre, cm = DATOS.caudal_max;
+  cont.append(
+    tile("Usuarios activos (pico)", num(r.pico_usuarios), `Duración ${mmss(r.duracion)}`),
+    tile("Caudal máximo (respuestas correctas)", `${num(cm.rps, 1)} /s`, `Con ${num(cm.usuarios)} usuarios, a los ${mmss(cm.t)}`),
+    q ? tile("Punto de quiebre", `${num(q.usuarios)} usuarios`,
+             `A los ${mmss(q.t)} · ` + (q.p95 != null && q.p95 > DATOS.umbral
+               ? `p95 ${num(q.p95)} ms > ${num(DATOS.umbral)} ms`
+               : `errores ${num(q.error_pct, 1)} % > ${num(DATOS.error_max, 1)} %`), ["⚠", "icono-critico"])
+      : tile("Punto de quiebre", enCurso ? "Todavía no" : "No se alcanzó",
+             `p95 ≤ ${num(DATOS.umbral)} ms y errores ≤ ${num(DATOS.error_max, 1)} %` + (enCurso ? " hasta ahora" : " en toda la corrida"), ["✓", "icono-ok"]),
+    tile("Errores", `${num(r.error_pct, 2)} %`, `${num(r.errores)} de ${num(r.muestras)} peticiones` +
+         (r.primer_error ? ` · el primero con ${num(r.primer_error.usuarios)} usuarios` : "")),
+    tile("Percentil 95 global", `${num(r.p95)} ms`, `Límite ${num(DATOS.umbral)} ms (RNF-RD-02)`),
+  );
+}
+
+function renderTabla() {
+  const det = document.getElementById("detalle-tabla"), tabla = document.getElementById("tabla");
+  if (!det.open) return;
+  tabla.replaceChildren();
+  const cols = ["Tiempo", "Usuarios", "Correctas/s", "Errores/s", "% error", "Mediana ms", "p95 ms", "CPU equipo %", "CPU Django %"];
+  const thead = tabla.createTHead().insertRow();
+  cols.forEach(c => { const th = document.createElement("th"); th.textContent = c; thead.appendChild(th); });
+  const cuerpo = tabla.createTBody(), n = largo(), cada = n > 120 ? 10 : 1;
+  for (let i = 0; i < n; i += cada) {
+    const fila = cuerpo.insertRow();
+    [mmss(DATOS.t[i]), num(DATOS.usuarios[i]), num(DATOS.ok[i], 1), num(DATOS.eps[i], 1), num(DATOS.error_pct[i], 2),
+     num(DATOS.p50[i]), num(DATOS.p95[i]), num(DATOS.cpu_total[i]), num(DATOS.cpu_servidor[i], 1)]
+      .forEach(v => { fila.insertCell().textContent = v; });
+  }
+}
+
+function renderEncabezado() {
+  const est = document.getElementById("estado"), txt = document.getElementById("estado-texto");
+  const e = DATOS ? DATOS.estado : "esperando";
+  const deteniendo = e === "corriendo" && DATOS.detencion;
+  est.classList.toggle("vivo", e === "corriendo" && !deteniendo);
+  est.classList.toggle("repro", e === "reproduciendo");
+  txt.textContent = deteniendo ? "Deteniendo la corrida…" : {
+    corriendo: "En vivo · se actualiza cada 2 s", esperando: "Esperando que arranque una corrida…",
+    terminada: "Corrida terminada", estatico: "Corrida terminada",
+    reproduciendo: `Reproducción ×${rep.vel} de la corrida grabada`,
+  }[e] || e;
+  const sub = document.getElementById("subtitulo");
+  if (DATOS && DATOS.corrida) {
+    sub.textContent = `${DATOS.corrida} · ${DATOS.carpeta || ""}` + (DATOS.inicio ? ` · inicio ${DATOS.inicio.replace("T", " ")}` : "")
+      + (DATOS.detencion ? ` · detenida a mano (${DATOS.detencion.solicitada.replace("T", " ")})` : "");
+    document.title = `Actividad · ${DATOS.corrida}`;
+  }
+  document.getElementById("criterio").textContent = DATOS && DATOS.umbral
+    ? `Cada punto resume los últimos ${DATOS.ventana} s. Quiebre: el percentil 95 supera ${num(DATOS.umbral)} ms o los errores superan el ${num(DATOS.error_max, 1)} % durante ${DATOS.sostenido} s seguidos.`
+    : "";
+}
+
+function render() {
+  renderEncabezado(); renderTiles(); dibujarTodo(); renderTabla(); renderControles();
+  if (hover != null && hover >= largo()) ocultarCursor();
+  else if (hover != null && puntero) mostrarTooltip(puntero.cx, puntero.cy);
+}
+
+// ---- Detener la corrida en vivo (envía Shutdown o StopTestNow a JMeter por medio del servidor local) ----
+const el = id => document.getElementById(id);
+function renderControles() {
+  const det = DATOS && DATOS.detencion;
+  el("barra-detener").hidden = !(MODO === "vivo" && DATOS && DATOS.estado === "corriendo");
+  el("btn-detener").hidden = !!det;
+  el("btn-cortar").hidden = !(det && det.orden === "Shutdown");
+  if (det) el("txt-detencion").textContent = det.orden === "Shutdown"
+    ? "Deteniendo: JMeter deja terminar las peticiones en curso y después genera el reporte."
+    : "Cortando la corrida: las peticiones en curso se interrumpen.";
+
+  const hayRepro = !!(COMPLETOS && COMPLETOS.t.length > 1);
+  el("barra-repro").hidden = !hayRepro;
+  if (!hayRepro) return;
+  const fin = COMPLETOS.t.length - 1;
+  el("btn-play").textContent = rep.reproduciendo ? "⏸ Pausa" : rep.activa ? "▶ Seguir" : "▶ Reproducir";
+  el("btn-completa").hidden = !rep.activa;
+  el("rango").max = fin;
+  el("rango").value = rep.activa ? Math.min(fin, Math.floor(rep.pos)) : fin;
+  el("pos-txt").textContent = rep.activa ? `${mmss(Math.min(fin, Math.floor(rep.pos)))} / ${mmss(fin)}` : `Completa · ${mmss(fin)}`;
+}
+
+async function detener(orden) {
+  const aviso = orden === "Shutdown"
+    ? "¿Detener la corrida? JMeter deja terminar las peticiones en curso y genera el reporte con los datos hasta este momento. validez.json va a registrar que se detuvo a mano."
+    : "¿Cortar la corrida ya? Las peticiones en curso se interrumpen y pueden aparecer como errores.";
+  if (!confirm(aviso)) return;
+  el("btn-detener").disabled = el("btn-cortar").disabled = true;
+  try {
+    const r = await fetch("/detener", { method: "POST", headers: { "Content-Type": "application/json", "X-Token": TOKEN },
+                                        body: JSON.stringify({ orden }) });
+    const j = await r.json();
+    if (j.ok) { DATOS.detencion = j; render(); }
+    else el("txt-detencion").textContent = `No se pudo detener: ${j.error}`;
+  } catch (e) {
+    el("txt-detencion").textContent = "No se pudo detener: sin conexión con grafico_actividad.py";
+  } finally {
+    el("btn-detener").disabled = el("btn-cortar").disabled = false;
+  }
+}
+
+// ---- Reproducción acelerada de una corrida grabada ----
+const SERIES = ["t", "usuarios", "rps", "ok", "eps", "error_pct", "p50", "p95", "cpu_total", "cpu_servidor"];
+function vista(i) {
+  // Lo que se veía en vivo en el segundo i: mismas reglas que grafico_actividad.py.
+  const C = COMPLETOS, n = i + 1, v = { ...C, estado: "reproduciendo" };
+  SERIES.forEach(k => { v[k] = C[k].slice(0, n); });
+  let mejor = null;
+  for (let j = 0; j < n; j++) {
+    if (n >= C.ventana && j < C.ventana - 1) continue;
+    if (mejor == null || v.ok[j] > v.ok[mejor]) mejor = j;
+  }
+  v.caudal_max = { t: mejor, rps: v.ok[mejor], usuarios: v.usuarios[mejor] };
+  v.quiebre = C.quiebre && C.quiebre.t + C.sostenido - 1 <= i ? C.quiebre : null;
+  const m = C.acum_muestras[i], e = C.acum_errores[i], pe = C.resumen.primer_error;
+  v.resumen = { muestras: m, errores: e, error_pct: m ? 100 * e / m : 0, p95: C.acum_p95[i],
+                pico_usuarios: Math.max(...v.usuarios), duracion: n, primer_error: pe && pe.t <= i ? pe : null };
+  return v;
+}
+function mostrarPosicion() {
+  const i = Math.max(0, Math.min(COMPLETOS.t.length - 1, Math.floor(rep.pos)));
+  if (i !== rep.mostrado) { rep.mostrado = i; DATOS = vista(i); render(); }
+}
+function avanzar() {
+  if (!rep.reproduciendo) return;
+  const fin = COMPLETOS.t.length - 1, ahora = performance.now();
+  rep.pos = Math.min(fin, Math.max(0, rep.pos + Math.max(0, ahora - rep.ultimo) / 1000 * rep.vel));
+  rep.ultimo = ahora;
+  mostrarPosicion();
+  if (rep.pos >= fin) verCompleta();
+}
+function reproducir() {
+  if (!rep.activa || rep.pos >= COMPLETOS.t.length - 1) { rep.pos = 0; rep.mostrado = -1; }
+  rep.activa = rep.reproduciendo = true;
+  rep.ultimo = performance.now();
+  mostrarPosicion(); render();
+  clearInterval(rep.raf);
+  rep.raf = setInterval(avanzar, 50);
+}
+function pausar() { rep.reproduciendo = false; clearInterval(rep.raf); render(); }
+function verCompleta() {
+  clearInterval(rep.raf);
+  rep.activa = rep.reproduciendo = false; rep.mostrado = -1;
+  DATOS = COMPLETOS; render();
+}
+el("btn-detener").addEventListener("click", () => detener("Shutdown"));
+el("btn-cortar").addEventListener("click", () => detener("StopTestNow"));
+el("btn-play").addEventListener("click", () => (rep.reproduciendo ? pausar() : reproducir()));
+el("btn-completa").addEventListener("click", verCompleta);
+el("sel-vel").addEventListener("change", ev => { rep.vel = Number(ev.target.value); renderEncabezado(); });
+el("rango").addEventListener("input", ev => {
+  if (!COMPLETOS) return;
+  rep.activa = true; rep.pos = Number(ev.target.value); rep.mostrado = -1;
+  mostrarPosicion();
+});
+
+async function sondear() {
+  try {
+    const r = await fetch("/datos", { cache: "no-store" });
+    DATOS = await r.json();
+    if (DATOS.estado === "terminada") COMPLETOS = DATOS;
+    render();
+    if (DATOS.estado === "terminada") return;
+  } catch (e) {
+    document.getElementById("estado-texto").textContent = "Sin conexión con grafico_actividad.py";
+  }
+  setTimeout(sondear, 2000);
+}
+
+crearPaneles();
+document.getElementById("detalle-tabla").addEventListener("toggle", renderTabla);
+new ResizeObserver(() => dibujarTodo()).observe(document.getElementById("paneles"));
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", dibujarTodo);
+render();
+if (MODO === "vivo") sondear();
+</script>
+</body>
+</html>

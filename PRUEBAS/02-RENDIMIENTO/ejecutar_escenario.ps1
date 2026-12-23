@@ -77,6 +77,7 @@ try {
 $defaults = [ordered]@{
     usuarios = '100'; usuarios_taller = '10'; usuarios_login = '100'; usuarios_estres = '0'
     loops = '5'; loops_taller = '5'; loops_estres = '5'; rampup = '60'; rampup_login = '10'; rampup_estres = '10'; login_simultaneos = '1'
+    duracion_estres = '86400'
     umbral_ms = '2000'; host = '127.0.0.1'; port = [string]$Puerto; protocol = 'http'
     taller_id = '1'; agenda_id = '1'
     tecnico_id = '1'; modelo_id = '1'; vehiculo_autorizado_id = '1'
@@ -101,6 +102,9 @@ $csvPath = Get-ExistingFile $Csv
 $overrides['csv'] = $csvPath
 $overrides['port'] = [string]$Puerto
 foreach ($key in $overrides.Keys) { $props[$key] = $overrides[$key] }
+if ($props['loops_estres'] -eq '-1' -and -not $overrides.Contains('duracion_estres')) {
+    throw 'Con loops_estres=-1 (rampa sin fin) hay que indicar duracion_estres en segundos (rampa + meseta).'
+}
 [long]$umbral = 0
 if (-not [long]::TryParse($props['umbral_ms'], [ref]$umbral) -or $umbral -lt 0) {
     throw 'umbral_ms debe ser un entero no negativo.'
@@ -188,7 +192,17 @@ $envAnteriorComando = $env:AUTOLOG_JMETER_COMMAND
 $envAnteriorInicio = $env:JM_START
 $envAnteriorBytecode = $env:PYTHONDONTWRITEBYTECODE
 $envAnteriorSettings = $env:DJANGO_SETTINGS_MODULE
+$envAnteriorUtf8 = $env:PYTHONUTF8
 try {
+    # El servicio "Adaptador de rendimiento de WMI" (wmiApSrv) arranca a demanda y la primera consulta
+    # de contadores puede tardar más de 20 s. Se lo despierta acá, antes de levantar Django y medir.
+    Write-Host 'Preparando los contadores de rendimiento de Windows (la primera vez puede tardar 1 o 2 minutos)...'
+    $relojWmi = [System.Diagnostics.Stopwatch]::StartNew()
+    $null = Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'"
+    $null = Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "IDProcess=$PID"
+    $null = Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory
+    Write-Host ("Contadores de rendimiento listos en {0:N1} s." -f $relojWmi.Elapsed.TotalSeconds)
+
     $hash = [System.Security.Cryptography.SHA256]::Create()
     try {
         $rutaDbBytes = [System.Text.Encoding]::UTF8.GetBytes($db.ToUpperInvariant())
@@ -214,6 +228,10 @@ try {
     Copy-Item -LiteralPath $snapshot -Destination $db -Force
     $env:PYTHONDONTWRITEBYTECODE = '1'
     $env:DJANGO_SETTINGS_MODULE = $SettingsModule   # lo hereda el proceso de Django
+    # Con la salida redirigida a un archivo, Python usa la página de códigos de Windows (cp1252) y un
+    # print() con caracteres fuera de ella (emojis) lanza UnicodeEncodeError y la vista responde 500.
+    # El modo UTF-8 evita que la configuración regional del equipo altere el resultado de la prueba.
+    $env:PYTHONUTF8 = '1'
     $server = Start-Process -FilePath $python -ArgumentList @('manage.py', 'runserver', "127.0.0.1:$Puerto", '--noreload') `
         -WorkingDirectory $backend -WindowStyle Hidden -RedirectStandardOutput $serverOut -RedirectStandardError $serverErr -PassThru
 
@@ -304,8 +322,8 @@ try {
         $muestraInicial = (Test-Path -LiteralPath $recursos) -and @(Get-Content -LiteralPath $recursos -TotalCount 2).Count -eq 2
         if ($muestraInicial) { break }
         Start-Sleep -Milliseconds 200
-    } while ($reloj.Elapsed.TotalSeconds -lt 15)
-    if (-not $muestraInicial) { throw 'El muestreador CIM no produjo la primera lectura en 15 segundos.' }
+    } while ($reloj.Elapsed.TotalSeconds -lt 60)
+    if (-not $muestraInicial) { throw 'El muestreador CIM no produjo la primera lectura en 60 segundos.' }
 
     $argsJmeter = @('-n', '-t', $plan, '-l', $jtl, '-j', (Join-Path $out 'jmeter.log'), '-e', '-o', $html)
     foreach ($key in $overrides.Keys) { $argsJmeter += "-J$key=$($overrides[$key])" }
@@ -347,6 +365,7 @@ try {
     $env:AUTOLOG_JMETER_COMMAND = $envAnteriorComando
     $env:PYTHONDONTWRITEBYTECODE = $envAnteriorBytecode
     $env:DJANGO_SETTINGS_MODULE = $envAnteriorSettings
+    $env:PYTHONUTF8 = $envAnteriorUtf8
     $null = [AutoLog.EnergiaEscenario]::SetThreadExecutionState([uint32]'0x80000000')
 }
 
@@ -365,14 +384,44 @@ $validez = [ordered]@{
     fin = $fin.ToString('o')
     criterio = 'Invalida si el equipo estaba o entro en espera moderna (Kernel-Power 506/507) durante la corrida.'
 }
+# Errores internos de Django (HTTP 500): no invalidan la corrida, pero se listan para distinguir
+# un defecto de la aplicación o del entorno de una falta de capacidad bajo carga.
+$errores500 = 0
+$excepciones = [ordered]@{}
+if (Test-Path -LiteralPath $serverErr -PathType Leaf) {
+    foreach ($linea in [System.IO.File]::ReadLines($serverErr, [System.Text.Encoding]::UTF8)) {
+        if ($linea.StartsWith('Internal Server Error:')) { $errores500++ }
+        elseif ($linea -cmatch '^([A-Za-z_][\w.]*(?:Error|Exception))(?::|$)') {
+            $excepciones[$Matches[1]] = 1 + [int]$excepciones[$Matches[1]]
+        }
+    }
+}
+$validez['errores_500_servidor'] = $errores500
+$validez['excepciones_servidor'] = $excepciones
+# El botón Detener de grafico_actividad.py deja este archivo: la corrida es válida pero quedó incompleta.
+$detencion = Join-Path $out 'detencion.json'
+if (Test-Path -LiteralPath $detencion -PathType Leaf) {
+    $validez['detenida_manualmente'] = Get-Content -LiteralPath $detencion -Raw -Encoding UTF8 | ConvertFrom-Json
+    Write-Warning "La corrida se detuvo a mano ($($validez['detenida_manualmente'].orden)). Los resultados cubren solo hasta ese momento."
+}
 $validez | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $out 'validez.json') -Encoding UTF8
 if (-not $validez.valida) {
     Write-Warning "CORRIDA INVALIDA: el equipo estuvo en espera moderna (suspendido al inicio: $suspendidaAlInicio, eventos durante: $($durante.Count)). Repetila con el equipo despierto y la tapa abierta."
+}
+if ($errores500 -gt 0 -or $excepciones.Count -gt 0) {
+    $detalleExcepciones = ($excepciones.Keys | ForEach-Object { "$_ x$($excepciones[$_])" }) -join ', '
+    Write-Warning "Django registro $errores500 errores internos (500). Excepciones: $detalleExcepciones. Revisa $serverErr"
 }
 
 if (Test-Path -LiteralPath $jtl -PathType Leaf) {
     & $python -B -X utf8 $analizador $out --umbral $umbral
     $analisisExit = $LASTEXITCODE
+    # Gráfico de actividad al estilo Locust (grafico_actividad.html). Si falla no invalida la corrida.
+    $grafico = Join-Path $PSScriptRoot 'grafico_actividad.py'
+    if (Test-Path -LiteralPath $grafico -PathType Leaf) {
+        & $python -B -X utf8 $grafico $out --umbral $umbral --no-abrir
+        if ($LASTEXITCODE -ne 0) { Write-Warning "No se pudo generar el grafico de actividad de $out." }
+    }
 }
 if ($runError) { throw $runError }
 if ($jmeterExit -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $html 'index.html'))) {

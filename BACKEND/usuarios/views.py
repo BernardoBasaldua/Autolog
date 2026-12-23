@@ -556,34 +556,6 @@ class AdministradorTecnicoViewSet(viewsets.ModelViewSet):
     # GET
     @action(detail=True, methods=["get"], url_path="ordenes_del_taller")
     def ordenes_del_taller(self, request, pk=None):
-        # --- INICIO DE DEPURACIÓN ---
-        print("=============================================")
-        try:
-            tecnico = self.get_object()
-            print(f"✅ Técnico encontrado: {tecnico} (ID: {tecnico.id})")
-
-            if tecnico.taller:
-                print(f"✅ Taller del técnico: {tecnico.taller.nombre} (ID: {tecnico.taller.id})")
-
-                # Esta es la consulta clave
-                ordenes = tecnico.taller.orden_de_trabajo.all()
-
-                print(
-                    f"🔍 Consulta realizada: OrdenDeTrabajo.objects.filter(taller_id={tecnico.taller.id})"
-                )
-                print(f"📊 Cantidad de órdenes encontradas: {ordenes.count()}")
-                print(f"📦 Órdenes: {list(ordenes)}")
-
-            else:
-                print("❌ ERROR: Este técnico no tiene un taller asignado.")
-                ordenes = OrdenDeTrabajo.objects.none()
-
-        except AdministradorTecnico.DoesNotExist:
-            print(f"❌ ERROR: No se encontró ningún técnico con el ID: {pk}")
-            return Response({"error": "Técnico no encontrado"}, status=status.HTTP_404_NOT_FOUND)
-
-        print("=============================================")
-        # --- FIN DE DEPURACIÓN ---
         tecnico = self.get_object()
         ordenes = tecnico.get_ordenes_taller()
         serializer = OrdenDeTrabajoSerializer(ordenes, many=True)
@@ -591,12 +563,6 @@ class AdministradorTecnicoViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["get"], url_path="orden/(?P<orden_id>[^/.]+)")
     def detalle_orden(self, request, pk=None, orden_id=None):
-        # --- INICIO DE DEPURACIÓN ---
-        print("\n=============================================")
-        print("--- 🚀 Dentro de detalle_orden() en la VISTA ---")
-        print(f"ID del técnico recibido (pk): {pk}")
-        print(f"ID de la orden recibido (orden_id): {orden_id}")
-        # --- FIN DE DEPURACIÓN ---
         tecnico = self.get_object()
         orden = tecnico.obtener_orden(orden_id)
         if not orden:

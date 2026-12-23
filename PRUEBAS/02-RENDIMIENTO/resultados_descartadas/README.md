@@ -22,3 +22,17 @@ El control de validez usa el registro Kernel-Power. El evento 506 indica entrada
 | `20261205-1800_estres_75_rep2` | `false` | 2 | El equipo ya estaba en espera moderna al inicio. También hubo cambios de estado durante el intervalo. | [Validez](20261205-1800_estres_75_rep2/validez.json) · [HTML](20261205-1800_estres_75_rep2/reporte_html/index.html) |
 | `20261205-1802_estres_60_rep2` | `false` | 2 | El equipo ya estaba en espera moderna al inicio. También hubo cambios de estado durante el intervalo. | [Validez](20261205-1802_estres_60_rep2/validez.json) · [HTML](20261205-1802_estres_60_rep2/reporte_html/index.html) |
 | `20261206-0254_estres_90_rep2` | `false` | 0 | El equipo ya estaba en espera moderna al inicio. | [Validez](20261206-0254_estres_90_rep2/validez.json) · [HTML](20261206-0254_estres_90_rep2/reporte_html/index.html) |
+
+## Descartadas el 23/12/2026
+
+Siete carpetas más, de la preparación del entorno en otra PC y de la prueba de las herramientas nuevas (gráfico de actividad y botón Detener). Ninguna se descartó por espera moderna: fallaron por problemas del entorno o fueron pruebas. Las corridas válidas de esa jornada (`20261223-1037_carga_10_argon2` y `20261223-1103_rampa_500_argon2`) siguen en `resultados/`.
+
+| Carpeta | `valida` | Motivo del descarte |
+|---|---|---|
+| `20261207-1551_carga_10_argon2` | sin `validez.json` | 20 errores HTTP 500 de Django (`UnicodeEncodeError`): los `print()` con emojis de `usuarios/views.py` fallaban con la consola de Windows en cp1252. El script se cortó antes de terminar. |
+| `20261221-1602_carga_10_argon2` | `true` | El muestreador de CPU y memoria (CIM) no respondió en 15 segundos y el script abortó antes de lanzar JMeter. No hay resultados. |
+| `20261221-1634_carga_10_argon2` | `true` | Mismo problema del muestreador CIM. No hay resultados. |
+| `20261223-0837_carga_10_argon2` | `true` | Mismo problema del muestreador CIM. No hay resultados. |
+| `20261223-0839_carga_10_argon2` | `true` | Corrida completa, pero con los mismos 20 errores HTTP 500 por los emojis. Se repitió a las 10:37 tras quitar los `print()` y forzar `PYTHONUTF8=1`. |
+| `20261223-1122_rampa_500_argon2` | sin `validez.json` | Rampa interrumpida después de JMeter: no tiene validez, resumen ni gráfico. La rampa válida es la de las 11:03. |
+| `20261223-1228_prueba_detener_argon2` | `true` | Prueba del botón Detener del gráfico en vivo (se cortó a mano a los 48 s). No es una corrida de medición. |
