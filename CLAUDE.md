@@ -52,7 +52,7 @@ Autolog/
 │   └── package.json
 ├── PRUEBAS/
 │   ├── 01-SERVICIOS/              # Postman: colección, entorno, plan (TESTSERVICES.md) y resultados
-│   ├── 02-RENDIMIENTO/            # JMeter: .jmx, seed, usuarios.csv, resultados.jtl, reporte_html
+│   ├── 02-RENDIMIENTO/            # JMeter: .jmx, seed, scripts de ejecución, gráfico de actividad en vivo, resultados/
 │   ├── 03-INTERFAZ/               # Playwright (playwright/tests/*.spec.js) + GUIA_KATALON.md
 │   ├── logs/                      # Logs de ejecución E2E (errores / exitosas / reporte)
 │   └── Ejemplos/                  # Planes de prueba de referencia (PDF)
@@ -293,7 +293,7 @@ pendiente → en_proceso → finalizada
 - **Señal de Agenda**: en `agendas/signals.py` pero puede no estar registrada en `apps.py`
 - **Duplicado en `usuarios/urls.py`**: `router.register('clientes', ...)` aparece dos veces
 - **Código legacy comentado**: varias vistas con versiones anteriores sin limpiar
-- **`print()` / `console.log` de debug**: presentes en producción (~20 `print()` en el backend y ~80 `console.log` en el frontend)
+- **`print()` / `console.log` de debug**: presentes en producción (quedan 4 `print()` en `usuarios/serializers.py` y ~80 `console.log` en el frontend)
 - **Estado "vencido" de OT** (compromiso del 26/02/2026): no existe; los estados siguen siendo `pendiente / en_proceso / finalizada / anulada`
 - **Pantalla de registro de cliente** (`components/registro/form-clientes/`): ninguno de los cambios pedidos el 03/03/2026 está aplicado (ver la sección "Compromisos con los docentes")
 
@@ -308,7 +308,7 @@ El trabajo actual se centra en **pruebas y calidad**, no en nuevas funcionalidad
 | Interfaz / E2E | Playwright (+ guía Katalon) | `PRUEBAS/03-INTERFAZ/`, `PRUEBAS/logs/` | Ejecutadas el 11/04/2026: 36 casos → 30 OK, 6 omitidos, 0 fallidos. **Falta** el documento de plan de interfaz y los videos |
 | Servicios (API) | Postman | `PRUEBAS/01-SERVICIOS/` | Ejecutadas el 11/05/2026: 5 casos (AU-01, VH-04, OT-01, OT-04, TU-02), defectos D1–D3, fix D2 en `agendas/views.py`. **Falta** revisar la cobertura ≥ 80 % de RF de negocio y grabar el video |
 | Rendimiento (carga) | JMeter 5.6.3 | `PRUEBAS/02-RENDIMIENTO/`, informe en `EXPLICACION/PRUEBAS_RENDIMIENTO.md` | Ejecutada el 06/12/2026 (carga_10, carga_100, pico_login_100), PBKDF2 vs Argon2id. **Falta** el video |
-| Rendimiento (estrés) | JMeter (grupo 04 del `.jmx`) | `PRUEBAS/02-RENDIMIENTO/` | Ejecutada el 06/12/2026 (25 a 500 usuarios, con repeticiones cerca del quiebre). **Falta** el video |
+| Rendimiento (estrés) | JMeter (grupo 04 del `.jmx`) + `grafico_actividad.py` | `PRUEBAS/02-RENDIMIENTO/` | Ejecutada el 06/12/2026 (25 a 500 usuarios, con repeticiones cerca del quiebre) y el 23/12/2026 como rampa continua de 0 a 500 usuarios (`rampa_500`) con gráfico en vivo. **Falta** el video |
 | Medición de 1 característica de calidad | JMeter + Excel | `EXPLICACION/MEDICION_EFICIENCIA_DESEMPENO.md`, `PRUEBAS/02-RENDIMIENTO/Mediciones_Eficiencia_Desempeno.xlsx` | Hecha: Eficiencia de desempeño (ISO/IEC 25010:2011). Revisar y subir |
 
 ### Pruebas de rendimiento (JMeter)
@@ -317,6 +317,11 @@ El trabajo actual se centra en **pruebas y calidad**, no en nuevas funcionalidad
 - Ejecución: `ejecutar_serie.ps1 -Variante argon2|pbkdf2` (o `ejecutar_escenario.ps1` para uno suelto). Cada corrida restaura la base, levanta Django, mide CPU y memoria y deja su carpeta en `resultados/`. `validez.json` marca inválida la corrida si Windows entró en espera moderna (pasó el 05/12; esas corridas están en `resultados_descartadas/`). **Correr con el equipo enchufado, pantalla encendida y tapa abierta**
 - El `.jmx` cubre 34 de 42 endpoints de negocio (80,95 %, ver `MATRIZ_COBERTURA.md`), asigna una fila del CSV por hilo y verifica código, duración ≤ 2 s y contenido de cada respuesta
 - **Resultados (06/12/2026):** con 100 clientes concurrentes el grupo de clientes no tiene errores; el ~1,5 % de error de `carga_100` viene de 5 listados del taller sin paginar (`/talleres/{id}/clientes/`, `/clientes/`, `/tecnicos/{id}/ordenes_del_taller/`, `/vehiculo/`, `/talleres/{id}/vehiculos/`; p95 de 3,3 a 7,5 s con 10 técnicos). Con Argon2id el p95 del login bajó de 1288 a 113 ms y la saturación en estrés pasó de 75–100 usuarios a 200–300
+- **Rampa de estrés (`rampa_500`):** el grupo 04 sube de 0 a 500 usuarios a razón de 1 por segundo y sigue 60 s en meseta (`loops_estres=-1`, `duracion_estres=560`). Se corre con `ejecutar_serie.ps1 -Variante argon2 -Solo rampa` (o `-Nombres rampa_500`). No entra en el Excel de mediciones porque `generar_mediciones.py` la excluye. Resultado del 23/12/2026 (`resultados/20261223-1103_rampa_500_argon2`): caudal útil máximo de 140 respuestas correctas/s con 154 usuarios (a los 2:30) y quiebre a los 4:06 con 250 usuarios. En total fueron 60 501 peticiones con 41 % de error, casi todo por superar los 2 s. Coincide con la saturación de 200–300 usuarios del 06/12. La CPU total nunca pasó del 50 % sostenido, así que el límite está en `runserver` y SQLite, no en el procesador
+- **Gráfico de actividad (estilo Locust):** `grafico_actividad.py` + `plantilla_grafico.html`, sin dependencias (usa el Python del venv). Muestra 4 paneles con el mismo eje de tiempo: usuarios activos, respuestas correctas y errores por segundo, mediana y p95 (con la línea de 2 s) y CPU. Marca el **punto de quiebre** (p95 > 2 s o errores > 1 % durante 5 s seguidos, en ventana de 10 s) y el **caudal máximo** (solo con respuestas correctas)
+  - En vivo: `..\..\BACKEND\venv\Scripts\python.exe grafico_actividad.py --vivo` antes de lanzar la corrida; abre `http://127.0.0.1:8089` y toma la carpeta nueva de `resultados/`. Tiene botones **Detener** (Shutdown: deja terminar las peticiones en curso) y **Cortar ya** (StopTestNow), que usan el puerto UDP de JMeter. La corrida cortada a mano queda con `detenida_manualmente` en `validez.json`
+  - Al terminar, `ejecutar_escenario.ps1` deja `grafico_actividad.html` en la carpeta de la corrida. Ese archivo tiene **Reproducir** (de ×1 a ×60) para mostrar la corrida acelerada en el video
+- **Arreglos del entorno (23/12/2026):** `ejecutar_escenario.ps1` precalienta los contadores de Windows (CIM: la primera consulta puede tardar ~100 s) y espera hasta 60 s la primera lectura. Además, levanta Django con `PYTHONUTF8=1`, porque los `print()` con emojis daban HTTP 500 con la consola en cp1252 (ya se quitaron de `usuarios/views.py`), y anota en `validez.json` los errores 500 del servidor. Las corridas fallidas o de prueba están documentadas en `resultados_descartadas/README.md`. Las carpetas de corridas y `bases/` están en `.gitignore`
 - **Cuello de botella pendiente:** esos 5 listados (N+1 en los serializers y sin paginación). Optimización opcional: `select_related` / `prefetch_related` / serializer liviano / paginación
 - Limitaciones del entorno: SQLite (`database is locked` con escrituras concurrentes), `runserver` (cola de 10 conexiones: una ráfaga de 100 logins simultáneos se rechaza en ~90 %) y JMeter en la misma PC
 - Historial: la corrida del 08/10/2026 (2510 requests, p95 193 ms) tuvo un pico real de 39 hilos, no de 100, y no demostraba RNF-RD-03
@@ -335,7 +340,7 @@ Fuentes: `resumen pendientes autolog.xlsx` (avance por requisito; tiene una hoja
 | Plan de pruebas | 40 % | Hay plan de servicios y de rendimiento; falta el de interfaz y unificarlos (el alcance pedido no está claro: figura con "???" en el Excel) |
 | Pruebas de código estático | 100 % | — |
 | Set de pruebas de servicios (Postman) | 90 % | Confirmar la cobertura ≥ 80 % de los RF de negocio (hoy son 5 casos), subir a Drive y grabar el video |
-| Pruebas de rendimiento (JMeter) | 90 % | Video de la ejecución y subir a Drive. Opcional: optimizar los 5 listados del taller y volver a medir |
+| Pruebas de rendimiento (JMeter) | 90 % | Video de la ejecución (con el gráfico en vivo o la reproducción de `rampa_500`) y subir a Drive. Opcional: optimizar los 5 listados del taller y volver a medir |
 | Pruebas de interfaces gráficas | 60 % | Documento de plan, revisar los 6 casos omitidos, videos, subir a Drive y avisar por mail |
 | Medición de 1 característica de calidad | 90 % | Hecha (Eficiencia de desempeño, documento + Excel con la comparación PBKDF2 vs Argon2id). Falta revisión del equipo, subir a Drive y explicarla en el video final |
 
