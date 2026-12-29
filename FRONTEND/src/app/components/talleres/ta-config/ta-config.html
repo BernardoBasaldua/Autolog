@@ -1,5 +1,13 @@
+@if (notice) {
+<div class="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md rounded-xl px-4 py-3 shadow-lg border text-sm font-medium"
+  [class]="notice.type === 'error' ? 'bg-red-50 border-red-200 text-red-800' : 'bg-green-50 border-green-200 text-green-800'"
+  role="status">
+  {{ notice.text }}
+</div>
+}
+
 <!-- Vista “menú de configuración” -->
-@if (!editandoPerfil && !editandoUsuario) {
+@if (!editandoPerfil && !editandoUsuario && !editandoAgenda) {
 <section class="space-y-6">
   <!-- Configurar perfil -->
   <div class="card p-6 flex flex-col gap-3">
@@ -18,6 +26,27 @@
     <div class="mt-3">
       <button type="button" class="button-primary" (click)="editarPerfil()">
         Editar perfil
+      </button>
+    </div>
+  </div>
+
+  <!-- Días y horarios de turnos -->
+  <div class="card p-6 flex flex-col gap-3">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center">
+        <i class="fas fa-calendar-alt text-blue-600"></i>
+      </div>
+      <div>
+        <h2 class="text-lg font-semibold text-gray-800">Días y horarios de turnos</h2>
+        <p class="text-sm text-gray-500">
+          Definir qué días atiende el taller y en qué horario toma turnos.
+        </p>
+      </div>
+    </div>
+
+    <div class="mt-3">
+      <button type="button" class="button-primary" (click)="editandoAgenda = true">
+        Configurar horarios
       </button>
     </div>
   </div>
@@ -118,6 +147,17 @@
     </div>
   </div>
   }
+</section>
+}
+
+<!-- Vista “días y horarios de turnos” -->
+@if (editandoAgenda) {
+<section>
+  <button type="button" class="button-secondary mb-4" (click)="editandoAgenda = false">
+    ← Volver
+  </button>
+
+  <app-form-agenda (guardado)="agendaGuardada()"></app-form-agenda>
 </section>
 }
 

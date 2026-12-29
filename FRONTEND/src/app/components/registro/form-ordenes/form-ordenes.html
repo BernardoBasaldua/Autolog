@@ -171,6 +171,9 @@
           Fecha y hora turno
         </label>
         <input type="date" [(ngModel)]="fechaTurno" name="fechaTurno" (ngModelChange)="onFechaHoraChange()" />
+        @if (diaCerrado) {
+        <p class="mt-1 text-xs text-red-600">El taller no atiende el día seleccionado.</p>
+        }
       </div>
 
       <div>
@@ -262,7 +265,7 @@
       Cancelar
     </button>
 
-    <button type="button" class="button-primary" (click)="confirmarOrden()">
+    <button type="button" class="button-primary" (click)="confirmarOrden()" [disabled]="guardando">
       {{ esEdicion ? 'Guardar cambios' : 'Confirmar orden' }}
     </button>
   </div>

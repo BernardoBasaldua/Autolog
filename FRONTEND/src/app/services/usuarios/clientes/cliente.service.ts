@@ -44,13 +44,6 @@ export class ClienteService {
     //this.usuario = usuario;
     const cliente: ClienteCreatePayload = {usuario};
     const url = this.apiClientesUrl;
-    this.http.post('http://localhost:8000/api/clientes/', cliente)
-    .subscribe({
-      next: (response) => {
-        console.log("Cliente creado");
-      }
-    });
-    
     return this.http.post<ClienteModel>(url, cliente);
   }
 

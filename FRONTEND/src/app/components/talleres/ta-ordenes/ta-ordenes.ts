@@ -464,7 +464,11 @@ export class TaOrdenes {
       this.showNotice('Solo se puede finalizar una orden EN PROCESO.', 'info');
       return;
     }
-    this.fechaEntregaInput = new Date().toISOString().slice(0, 10);
+    // Fecha local: toISOString() usa UTC y después de las 21:00 daría el día siguiente
+    const hoy = new Date();
+    const mes = String(hoy.getMonth() + 1).padStart(2, '0');
+    const dia = String(hoy.getDate()).padStart(2, '0');
+    this.fechaEntregaInput = `${hoy.getFullYear()}-${mes}-${dia}`;
     this.mostrarModalFinalizar = true;
   }
 

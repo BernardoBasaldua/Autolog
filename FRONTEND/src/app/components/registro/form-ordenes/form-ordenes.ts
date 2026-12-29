@@ -11,6 +11,8 @@ import { VehiculoService } from '../../../services/vehiculo/vehiculo.service';
 import { OrdenDeTrabajo, OrdenDeTrabajoCreatePayload } from '../../../models/orden/orden.models';
 import { OrdenService } from '../../../services/ordenes/orden.service';
 import { TalleresService } from '../../../services/talleres/talleres.service';
+import { AgendaService } from '../../../services/turnos/agenda.service';
+import { Agenda } from '../../../models/turnos/agenda.model';
 
 // Si ya creaste el modelo:
 // import { TipoMantenimiento, OrdenDeTrabajoCreatePayload } from '../../../../models/ordenes/orden-de-trabajo.model';
@@ -35,6 +37,9 @@ export class FormOrdenes {
   private ordenService = inject(OrdenService);
   private tallerService = inject(TalleresService);
   private route = inject(ActivatedRoute);
+  private agendaService = inject(AgendaService);
+  private agenda: Agenda | null = null;
+  diaCerrado = false; // el taller no atiende la fecha elegida
 
   private prefillClienteId: number | null = null;
   private prefillVehiculoId: number | null = null;
@@ -44,12 +49,16 @@ export class FormOrdenes {
   modo: 'crear' | 'editar' = 'crear';
   ordenId: number | null = null;
   cargandoOrden = false;
+  guardando = false; // evita crear dos órdenes con un doble clic
+  private clientesCargados = false;
+  private vehiculosCargados = false;
 
   private fechaTurnoOriginalISO: string | null = null;
   private fechaTurnoFueModificada = false;
 
   esteTaller = this.tallerService.tallerActual;
-  esteTallerId = this.esteTaller()?.id;
+  // Getter: al entrar por URL o recargar, el taller se carga después de crear este componente
+  get esteTallerId() { return this.esteTaller()?.id; }
 
   // ✅ Guardamos la referencia al SIGNAL
   clientesSig = this.clienteService.clientes;
@@ -182,6 +191,7 @@ export class FormOrdenes {
             this.fechaTurno = fecha ?? '';
             this.horaTurno  = hhmm ?? '';
           }
+          this.generarHorarios();
           // si ya fue entregada, no se edita (igual el back lo bloquea)
           if (o.fecha_entrega) {
             this.showNotice('Esta orden ya tiene fecha de entrega. No se puede editar.', 'info', 5000); 
@@ -225,6 +235,7 @@ export class FormOrdenes {
       next: (clientes) => {
         this.clienteService.clientes.set(clientes);
         this.clientesFiltrados = [...this.clientesSig()];
+        this.clientesCargados = true;
         this.tryApplyPrefill();
       },
     });
@@ -234,6 +245,7 @@ export class FormOrdenes {
       next: (vehiculos) => {
         this.vehiculoService.vehiculos.set(vehiculos);
         this.vehiculosFiltrados = [...this.vehiculosSig()];
+        this.vehiculosCargados = true;
         this.tryApplyPrefill();
       },
     });
@@ -244,7 +256,17 @@ export class FormOrdenes {
       this.horaTurno = this.prefillHoraTurno ?? '';
     }
 
-    this.generarHorarios();
+    // 4) Días y horarios del taller
+    this.agendaService.getMiAgenda().subscribe({
+      next: (agenda) => {
+        this.agenda = agenda;
+        this.generarHorarios();
+      },
+      error: (e) => {
+        console.error('Error cargando la agenda', e);
+        this.showNotice('No se pudieron cargar los horarios del taller.', 'error', 5000);
+      },
+    });
   }
 
 
@@ -257,13 +279,30 @@ export class FormOrdenes {
   //     this.horariosDisponibles.push(horaFormateada);
   //   }
   // }
+  // Horarios de la fecha elegida según la agenda del taller (RF-TU-01)
   generarHorarios() {
-    this.horariosDisponibles = [];
-    for (let h = 7; h <= 18; h++) {
-      this.horariosDisponibles.push(String(h).padStart(2, '0') + ':00');
+    if (!this.agenda || !this.fechaTurno) return;
+
+    const dia = new Date(`${this.fechaTurno}T00:00:00`);
+    this.diaCerrado = !this.agendaService.atiende(this.agenda, dia);
+    const horarios = this.diaCerrado
+      ? []
+      : this.agendaService.horas(this.agenda).map((h) => String(h).padStart(2, '0') + ':00');
+
+    // Al editar, el turno original sigue siendo válido aunque el taller haya cambiado su agenda
+    const original = this.fechaTurnoOriginalISO;
+    if (original && this.extraerFechaAR_YYYYMMDD(original) === this.fechaTurno) {
+      const hora = this.extraerHoraAR(original);
+      if (hora && !horarios.includes(hora)) horarios.push(hora);
+      horarios.sort();
+      this.diaCerrado = false;
     }
+
+    this.horariosDisponibles = horarios;
+    if (!horarios.includes(this.horaTurno)) this.horaTurno = '';
   }
   onFechaHoraChange() {
+    this.generarHorarios();
     if (!this.esEdicion) return;
     this.fechaTurnoFueModificada = true;
   }
@@ -411,17 +450,25 @@ export class FormOrdenes {
   // =========================
   nuevoCliente(): void {
     this.router.navigate(['/taller/form-cliente'], {
-      queryParams: { modo: 'alta-desde-taller-ORD' },
+      queryParams: {
+        modo: 'alta-desde-taller-ORD',
+        // vuelven con el cliente creado, para no perder el turno elegido
+        fechaTurno: this.fechaTurno || null,
+        horaTurno: this.horaTurno || null,
+      },
     });
   }
 
   nuevoVehiculo(): void {
+    const volver = this.router.createUrlTree(['/taller/form-orden'], {
+      queryParams: { fechaTurno: this.fechaTurno || null, horaTurno: this.horaTurno || null },
+    });
     this.router.navigate(['/taller/form-vehiculo'], {
       queryParams: {
         modo: 'alta-desde-taller',
         propietarioId: this.clienteSeleccionado?.id,
         lockPropietario: 1,
-        returnTo: '/taller/ordenes/nueva',
+        returnTo: this.router.serializeUrl(volver),
       },
     });
   }
@@ -712,9 +759,16 @@ export class FormOrdenes {
   // }
 
   confirmarOrden(): void {
+    if (this.guardando) return;
+
     // 1) Validaciones mínimas de front
     if (!this.clienteSeleccionado || !this.vehiculoSeleccionado) {
       this.showNotice('Seleccioná un cliente y un vehículo.', 'error', 4000);
+      return;
+    }
+
+    if (this.diaCerrado) {
+      this.showNotice('El taller no atiende el día seleccionado.', 'error', 4000);
       return;
     }
 
@@ -745,7 +799,7 @@ export class FormOrdenes {
     const payload: any = {
       taller: this.esteTallerId,
       fecha_turno: fechaTurnoISO,
-      fecha_entrega: this.fechaEntrega,
+      fecha_entrega: this.fechaEntrega || null, // al borrarla, el input deja ''
       kilometraje: this.kilometraje ?? 0,
       observaciones_tecnicas: this.observacionesTecnicas,
       mantenimiento: this.mantenimiento,
@@ -761,15 +815,17 @@ export class FormOrdenes {
       ? this.ordenService.editarOrden(this.ordenId!, payload)
       : this.ordenService.crearOrden(payload);
 
+    this.guardando = true;
     req$.subscribe({
       next: () => {
         this.showNotice(this.esEdicion ? 'Orden editada correctamente ✔' : 'Orden creada correctamente ✔', 'success', 3000);
         this.router.navigate(['/taller', 'ordenes']);
       },
       error: (e) => {
+        this.guardando = false;
         console.error('Error en orden', e);
-        this.showNotice(this.esEdicion ? 'No se pudo editar la orden. Revisa los datos ingresados.' : 'No se pudo crear la orden. Revisa los datos ingresados.', 'error', 5000);
-        // dejá tu manejo de error actual
+        const accion = this.esEdicion ? 'No se pudo editar la orden.' : 'No se pudo crear la orden.';
+        this.showNotice(`${accion} ${this.motivoDelError(e)}`, 'error', 6000);
       }
     });
 
@@ -812,6 +868,13 @@ export class FormOrdenes {
     // });
 
     // console.log('Confirmar orden (payload pendiente de conectar a service)');
+  }
+
+  /** Mensajes de validación del backend: { campo: ["mensaje"] } o { detail: "mensaje" }. */
+  private motivoDelError(e: any): string {
+    const datos = e?.status >= 400 && e.status < 500 ? e.error : null;
+    const mensajes = datos && typeof datos === 'object' ? Object.values(datos).flat() : [];
+    return mensajes.join(' ') || 'Revisá los datos ingresados.';
   }
 
   private buildFechaTurnoISO(): string | null {
@@ -912,10 +975,7 @@ export class FormOrdenes {
     if (this.prefillHoraTurno && !/^\d{2}:\d{2}$/.test(this.prefillHoraTurno)) {
       this.prefillHoraTurno = null;
     }
-    if (this.prefillHoraTurno) {
-      const hh = Number(this.prefillHoraTurno.split(':')[0]);
-    if (Number.isNaN(hh) || hh < 7 || hh > 18) this.prefillHoraTurno = null;
-}
+    // El rango lo valida generarHorarios() con la agenda del taller
   }
 
   private tryApplyPrefill(): void {
@@ -926,7 +986,7 @@ export class FormOrdenes {
     const clientes = this.clientesSig();
     const vehiculos = this.vehiculosSig();
 
-    if (!clientes.length || !vehiculos.length) return;
+    if (!this.clientesCargados || !this.vehiculosCargados) return;
 
     // ✅ Prioridad: vehículo (porque autoselecciona cliente)
     if (this.prefillVehiculoId) {

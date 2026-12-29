@@ -1,0 +1,47 @@
+<div class="card p-6">
+  <h2 class="text-lg font-semibold text-gray-800">Días y horarios de turnos</h2>
+  <p class="text-sm text-gray-500 mb-4">
+    Los turnos se ofrecen cada una hora, en punto. Los ya asignados no se modifican.
+  </p>
+
+  @if (agenda) {
+  <form (ngSubmit)="guardar()">
+    <fieldset class="mb-4">
+      <legend class="text-gray-700 text-sm font-semibold mb-2">Días de atención</legend>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        @for (dia of dias; track dia.campo) {
+        <label class="flex items-center gap-2 text-gray-700">
+          <input type="checkbox" [name]="dia.campo" [(ngModel)]="agenda[dia.campo]" />
+          {{ dia.nombre }}
+        </label>
+        }
+      </div>
+    </fieldset>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+      <div>
+        <label for="agenda-desde" class="block text-gray-700 text-sm font-semibold mb-2">Primer turno</label>
+        <select id="agenda-desde" name="desde" [(ngModel)]="desde"
+          class="w-full rounded-lg border border-gray-300 px-3 py-2">
+          @for (h of horarios; track h) { <option [value]="h">{{ h }}</option> }
+        </select>
+      </div>
+      <div>
+        <label for="agenda-hasta" class="block text-gray-700 text-sm font-semibold mb-2">Último turno</label>
+        <select id="agenda-hasta" name="hasta" [(ngModel)]="hasta"
+          class="w-full rounded-lg border border-gray-300 px-3 py-2">
+          @for (h of horarios; track h) { <option [value]="h">{{ h }}</option> }
+        </select>
+      </div>
+    </div>
+
+    <button type="submit" class="button-primary" [disabled]="guardando">Guardar horarios</button>
+  </form>
+  } @else if (!error) {
+  <p class="text-gray-500">Cargando…</p>
+  }
+
+  @if (error) {
+  <p class="text-sm text-red-600 mt-3" role="alert">{{ error }}</p>
+  }
+</div>

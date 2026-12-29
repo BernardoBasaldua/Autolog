@@ -1,4 +1,3 @@
-<!-- Tabs for Maintenance Sections -->
 <div class="flex space-x-4 mb-8">
     <button class="tab-button" [class.active]="activeTab() === 'turnos'" (click)="setTab('turnos')" id="turnosTab">
         Turnos
@@ -11,91 +10,64 @@
     </button>
 </div>
 
-<!-- Future Maintenances Section -->
-<section *ngIf="activeTab() === 'turnos'" id="turnosContent" class="space-y-6">
-    <!-- Maintenance Card Example 1 -->
+@if (cargando()) {
+<p class="text-gray-600">Cargando próximos mantenimientos...</p>
+} @else if (error()) {
+<p class="text-red-600">No se pudieron cargar los próximos mantenimientos. Intentá nuevamente.</p>
+} @else if (activeTab() === 'turnos') {
+
+<!-- Turnos ya asignados por un taller -->
+<section id="turnosContent" class="space-y-6">
+    @for (turno of turnos(); track turno.id) {
     <div class="card p-6 flex flex-col md:flex-row justify-between items-start md:items-center">
         <div class="flex-1 mb-4 md:mb-0">
-            <h2 class="text-xl font-bold text-gray-900 mb-2">#ORD-2025-007</h2>
-            <p class="text-gray-700 mb-1">Vehículo: <span class="font-semibold">Volkswagen Amarok</span></p>
-            <p class="text-gray-700 mb-4">Dominio: <span class="font-semibold">AB 123 CD</span></p>
-            <ul class="list-disc list-inside text-gray-700 mb-4 ml-4">
-                <li>Cambio de aceite</li>
-                <li>Alineación</li>
-            </ul>
+            <h2 class="text-xl font-bold text-gray-900 mb-2">#ORD-{{ turno.id }}</h2>
+            @if (vehiculo(turno.vehiculo); as v) {
+            <p class="text-gray-700 mb-1">Vehículo: <span class="font-semibold">{{ v.marca.nombre }} {{ v.modelo.nombre }}</span></p>
+            <p class="text-gray-700 mb-4">Dominio: <span class="font-semibold">{{ v.dominio }}</span></p>
+            }
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-gray-700">
-                <p><i class="fas fa-dollar-sign mr-2 text-green-600"></i>Presupuesto: <span
-                        class="font-semibold">$100.000 AR$</span></p>
-                <p><i class="fas fa-industry mr-2 text-blue-600"></i>Taller: <span class="font-semibold">Mecánica
-                        Plus</span></p>
-                <p><i class="fas fa-calendar-check mr-2 text-purple-600"></i>Entrega: <span class="font-semibold">10 de
-                        julio de 2025</span></p>
-                <p><i class="fas fa-road mr-2 text-red-600"></i>Odómetro: <span class="font-semibold">85.000 km</span>
-                </p>
+                <p><i class="fas fa-wrench mr-2 text-green-600"></i>Mantenimiento: <span class="font-semibold">{{ turno.mantenimiento | titlecase }}</span></p>
+                <p><i class="fas fa-industry mr-2 text-blue-600"></i>Taller: <span class="font-semibold">{{ nombreTaller(turno.taller) }}</span></p>
             </div>
-            <p class="text-gray-700 mt-4"><i class="fas fa-user-circle mr-2 text-gray-500"></i>Referente: <span
-                    class="font-semibold">Juan Pérez</span></p>
+            @if (turno.observaciones_tecnicas) {
+            <p class="text-gray-700 mt-4"><i class="fas fa-file-alt mr-2 text-gray-500"></i>Observaciones: <span class="font-semibold">{{ turno.observaciones_tecnicas }}</span></p>
+            }
         </div>
-        <div class="flex flex-col items-center md:items-end">
-            <p class="text-gray-700 mb-4"><i class="fas fa-calendar-alt mr-2"></i>7 de julio de 2025, 10:00hs</p>
-            <button class="button-secondary">Cancelar</button>
+        <div class="flex flex-col items-start md:items-end">
+            <p class="text-gray-700 mb-4"><i class="fas fa-calendar-alt mr-2"></i>{{ turno.fecha_turno | date:"d 'de' MMMM 'de' yyyy, HH:mm'hs'" }}</p>
+            <a class="button-secondary" routerLink="/cliente/turnos">Ver en Turnos</a>
         </div>
     </div>
-
-    <!-- Maintenance Card Example 2 (Another example of future maintenance) -->
-    <!--
-            <div class="card p-6 flex flex-col md:flex-row justify-between items-start md:items-center">
-                <div class="flex-1 mb-4 md:mb-0">
-                    <h2 class="text-xl font-bold text-gray-900 mb-2">#ORD-2025-008</h2>
-                    <p class="text-gray-700 mb-1">Vehículo: <span class="font-semibold">Ford Ranger</span></p>
-                    <p class="text-gray-700 mb-4">Dominio: <span class="font-semibold">BC 456 EF</span></p>
-                    <ul class="list-disc list-inside text-gray-700 mb-4 ml-4">
-                        <li>Revisión de frenos</li>
-                        <li>Cambio de filtros</li>
-                    </ul>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-gray-700">
-                        <p><i class="fas fa-dollar-sign mr-2 text-green-600"></i>Presupuesto: <span class="font-semibold">$75.000 AR$</span></p>
-                        <p><i class="fas fa-industry mr-2 text-blue-600"></i>Taller: <span class="font-semibold">Servicio Rápido Auto</span></p>
-                        <p><i class="fas fa-calendar-check mr-2 text-purple-600"></i>Entrega: <span class="font-semibold">20 de julio de 2025</span></p>
-                        <p><i class="fas fa-road mr-2 text-red-600"></i>Odómetro: <span class="font-semibold">70.000 km</span></p>
-                    </div>
-                    <p class="text-gray-700 mt-4"><i class="fas fa-user-circle mr-2 text-gray-500"></i>Referente: <span class="font-semibold">Maria Gómez</span></p>
-                </div>
-                <div class="flex flex-col items-center md:items-end">
-                    <p class="text-gray-700 mb-4"><i class="fas fa-calendar-alt mr-2"></i>15 de julio de 2025, 09:30hs</p>
-                    <button class="button-secondary">Cancelar</button>
-                </div>
-            </div>
-            -->
+    } @empty {
+    <p class="text-gray-600">No tenés turnos próximos.</p>
+    }
 </section>
 
-<!-- Suggested Maintenances Section (hidden by default) -->
-<section *ngIf="activeTab() === 'sugerido'" id="sugeridoContent" class="space-y-6">
-    <!-- Suggested Maintenance Card Example 1 (Updated) -->
+} @else {
+
+<!-- Próximo service estimado de cada vehículo -->
+<section id="sugeridoContent" class="space-y-6">
+    @for (v of sugeridos(); track v.id) {
     <div class="card p-6 flex flex-col items-start bg-blue-100 border-l-4 border-blue-500">
         <p class="text-blue-800 text-lg font-semibold mb-2">Próximo Mantenimiento Sugerido, lo primero que ocurra:</p>
-        <p class="text-gray-700 mb-1">Vehículo: <span class="font-semibold">BMW 530i</span></p>
-        <p class="text-gray-700 mb-4">Dominio: <span class="font-semibold">AG 123 CD</span></p>
+        <p class="text-gray-700 mb-1">Vehículo: <span class="font-semibold">{{ v.marca.nombre }} {{ v.modelo.nombre }}</span></p>
+        <p class="text-gray-700 mb-4">Dominio: <span class="font-semibold">{{ v.dominio }}</span></p>
+        @if (v.fecha_prox_servicio) {
         <div class="flex items-center text-blue-800 text-xl font-bold">
             <i class="far fa-calendar-alt mr-2 text-blue-600"></i>
-            <span class="mr-6">15 JUL 2025</span>
+            <span class="mr-6">{{ v.fecha_prox_servicio | date:'dd/MM/yyyy' }}</span>
+            @if (v.kilometraje_prox_servicio) {
             <i class="fas fa-road mr-2 text-blue-600"></i>
-            <span>95.000 km</span>
+            <span>{{ v.kilometraje_prox_servicio | number }} km</span>
+            }
         </div>
+        } @else {
+        <p class="text-gray-600">Sin datos: se calcula cuando un taller finaliza un mantenimiento preventivo.</p>
+        }
     </div>
-
-    <!-- Suggested Maintenance Card Example 2 (Updated) -->
-    <!--
-            <div class="card p-6 flex flex-col items-start bg-blue-100 border-l-4 border-blue-500">
-                <p class="text-blue-800 text-lg font-semibold mb-2">Próximo Mantenimiento Sugerido, lo primero que ocurra:</p>
-                <p class="text-gray-700 mb-1">Vehículo: <span class="font-semibold">Honda Civic</span></p>
-                <p class="text-gray-700 mb-4">Dominio: <span class="font-semibold">CA 789 GH</span></p>
-                <div class="flex items-center text-blue-800 text-xl font-bold">
-                    <i class="far fa-calendar-alt mr-2 text-blue-600"></i>
-                    <span class="mr-6">25 AGO 2025</span>
-                    <i class="fas fa-road mr-2 text-blue-600"></i>
-                    <span>60.000 km</span>
-                </div>
-            </div>
-            -->
+    } @empty {
+    <p class="text-gray-600">No tenés vehículos propios registrados.</p>
+    }
 </section>
+}

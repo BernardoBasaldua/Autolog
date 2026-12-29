@@ -2,7 +2,7 @@ import { computed, Injectable, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { RegistroTecnicoTaller, Taller } from '../../models/talleres/taller.model';
 import { Observable, of, pipe } from 'rxjs';
-import { tap } from 'rxjs/operators';
+import { map, switchMap, tap } from 'rxjs/operators';
 import { AdministradorTecnicoModel, ClienteModel, UsuarioModel } from '../../models/usuarios/usuario.model';
 import { Vehiculo } from '../../models/vehiculo/vehiculo.model';
 
@@ -73,15 +73,25 @@ export class TalleresService {
     const url = `${this.apiTalleresUrl}${idTaller}/`;
     return this.http.delete<void>(url);
   }
+  // Al recargar o entrar por URL el taller todavía no está en memoria: se lo pide al backend
+  private idDelTaller(): Observable<number> {
+    const id = this.tallerId();
+    return id ? of(id) : this.http.get<{ taller_id: number }>('http://127.0.0.1:8000/api/tecnicos/me/').pipe(
+      map(me => me.taller_id)
+    );
+  }
+
   //DEVUELVE LOS CLIENTES QUE TIENEN ASOCIADA UNA ORDEN AL TALLER
   getClientesDeTaller() {
-    return this.http.get<ClienteModel[]>(`${this.apiTalleresUrl}${this.tallerId()}/clientes/`).pipe(
+    return this.idDelTaller().pipe(
+      switchMap(id => this.http.get<ClienteModel[]>(`${this.apiTalleresUrl}${id}/clientes/`)),
       tap(clientes => this.clientesTaller.set(clientes))
     );
   }
   //DEVUELVE LOS VEHICULOS QUE TIENEN ASOCIADA UNA ORDEN AL TALLER
   getVehiculosDeTaller() {
-    return this.http.get<Vehiculo[]>(`${this.apiTalleresUrl}${this.tallerId()}/vehiculos/`).pipe(
+    return this.idDelTaller().pipe(
+      switchMap(id => this.http.get<Vehiculo[]>(`${this.apiTalleresUrl}${id}/vehiculos/`)),
       tap(vehiculos => this.vehiculosTaller.set(vehiculos))
     );
   }

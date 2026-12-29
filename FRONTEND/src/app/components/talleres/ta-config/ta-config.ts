@@ -4,13 +4,14 @@ import { FormTalleres } from "../../registro/form-talleres/form-talleres";
 import { TalleresService } from '../../../services/talleres/talleres.service';
 import { errorContext } from 'rxjs/internal/util/errorContext';
 import { Router } from '@angular/router';
+import { FormAgenda } from './form-agenda/form-agenda';
 
 // tipo para mensajes de notificación (se usa si hace falta en la clase)
 type NoticeType = 'error' | 'info' | 'success';
 
 @Component({
   selector: 'app-ta-config',
-  imports: [FormClientes, FormTalleres],
+  imports: [FormClientes, FormTalleres, FormAgenda],
   templateUrl: './ta-config.html',
   styleUrl: './ta-config.css'
 })
@@ -19,6 +20,7 @@ export class TaConfig {
   router = inject(Router)
   editandoPerfil = false;
   editandoUsuario = false;
+  editandoAgenda = false;
 
   // Cartel de error para login de Google
   notice: { type: NoticeType; text: string } | null = null;
@@ -39,6 +41,10 @@ export class TaConfig {
   volver() { this.editandoPerfil = false; }
   volver1() { this.editandoUsuario = false; }
   editarUsuario() { this.editandoUsuario = true; }
+  agendaGuardada() {
+    this.editandoAgenda = false;
+    this.showNotice('Horarios actualizados correctamente ✔', 'success');
+  }
   configurarMantenimiento() { /* navegar o abrir modal */ }
   agregarEmpleado() { /* flujo crear empleado/usuario */ }
   gestionarUsuarios() { /* listado de usuarios, activar/desactivar */ }

@@ -228,7 +228,8 @@ export class FormClientes {
 
             } else if (this.modoInterno() === 'alta-desde-taller-ORD') {
               this.router.navigate(
-                ['/taller/ordenes/nueva']
+                ['/taller/form-orden'],
+                { queryParams: { modo: null, clienteId: cliente.id }, queryParamsHandling: 'merge' }
               );
 
             } else {

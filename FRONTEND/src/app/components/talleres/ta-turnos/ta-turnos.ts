@@ -4,6 +4,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 
 import { TurnoService } from '../../../services/turnos/turno.service';
+import { AgendaService } from '../../../services/turnos/agenda.service';
+import { Agenda } from '../../../models/turnos/agenda.model';
 import { Turno } from '../../../models/turnos/turno.model';
 
 import { forkJoin, of } from 'rxjs';
@@ -26,6 +28,7 @@ type NoticeType = 'error' | 'info' | 'success';
 export class TaTurnos implements OnInit {
   private router = inject(Router);
   private turnoService = inject(TurnoService);
+  private agendaService = inject(AgendaService);
   private route = inject(ActivatedRoute);
   private http = inject(HttpClient);
   
@@ -34,7 +37,7 @@ export class TaTurnos implements OnInit {
   clientesById = new Map<number, any>();
   vehiculosById = new Map<number, any>();
 
-  agendaId = 1;
+  agenda: Agenda | null = null;
 
   vista: Vista = 'semana';
   fechaBase = new Date();
@@ -108,9 +111,8 @@ export class TaTurnos implements OnInit {
   }
 
   ngOnInit(): void {
-    this.generarHoras(7, 18);
     this.refrescarVista();      // arma grilla ya
-    this.cargarTurnosAgenda();  // trae turnos
+    this.cargarAgenda();        // días y horarios del taller, y después sus turnos
     this.anios = Array.from({ length: 16 }, (_, i) => (new Date().getFullYear() - 5) + i); // -5..+10
     this.syncSelectoresConFechaBase();
   }
@@ -161,11 +163,36 @@ export class TaTurnos implements OnInit {
   //     }
   //   });
   // }
-  cargarTurnosAgenda(): void {
+  cargarAgenda(): void {
+    this.cargando = true;
+    this.agendaService.getMiAgenda().subscribe({
+      next: (agenda) => {
+        this.agenda = agenda;
+        this.refrescarVista();
+        this.cargarTurnosAgenda(agenda.id);
+      },
+      error: (err) => {
+        console.error('Error cargando la agenda', err);
+        this.cargando = false;
+        this.showNotice('Error al cargar la agenda del taller. Intentá nuevamente.', 'error');
+      },
+    });
+  }
+
+  /** Slot en el que se puede asignar un turno según la agenda del taller. */
+  slotAbierto(dia: Date, hora: number): boolean {
+    return this.diaAbierto(dia) && this.agendaService.horas(this.agenda!).includes(hora);
+  }
+
+  diaAbierto(dia: Date): boolean {
+    return !!this.agenda && this.agendaService.atiende(this.agenda, dia);
+  }
+
+  cargarTurnosAgenda(agendaId: number): void {
     this.cargando = true;
 
     forkJoin({
-      turnos: this.turnoService.getTurnosAgenda(this.agendaId)
+      turnos: this.turnoService.getTurnosAgenda(agendaId)
         .pipe(catchError((err) => { console.error(err); return of([] as Turno[]); })),
 
       talleres: this.http.get<any[]>('http://127.0.0.1:8000/api/talleres/')
@@ -244,6 +271,8 @@ export class TaTurnos implements OnInit {
       const fin = new Date(this.fechaBase.getFullYear(), this.fechaBase.getMonth()+1, 0, 23,59,59,999);
       this.turnosVista = this.filtrarPorRango(inicio, fin);
     }
+
+    this.generarHoras();
   }
 
   // =========================
@@ -315,9 +344,15 @@ export class TaTurnos implements OnInit {
   //   this.horas = [];
   //   for (let h = desde; h <= hasta; h++) this.horas.push(h);
   // }
-  generarHoras(desde: number, hasta: number): void {
-    this.horas = [];
-    for (let h = desde; h <= hasta; h++) this.horas.push(h);
+  // Horario del taller, ampliado si hay turnos asignados antes de que lo cambiara
+  generarHoras(): void {
+    if (!this.agenda) return;
+    const horas = [
+      ...this.agendaService.horas(this.agenda),
+      ...this.turnosVista.map((t) => new Date(t.fecha_turno).getHours()),
+    ];
+    const desde = Math.min(...horas);
+    this.horas = Array.from({ length: Math.max(...horas) - desde + 1 }, (_, i) => desde + i);
   }
   // =========================
   // FORMATEO ESPAÑOL (manual)
@@ -402,16 +437,6 @@ export class TaTurnos implements OnInit {
   // =========================
   // NAVEGACIÓN
   // =========================
-  abrirDetalleSlot(dia: Date, hora: number): void {
-    const fechaStr = this.toYYYYMMDD(dia);
-    this.router.navigate(['/taller', 'turnos', 'detalle', this.agendaId, fechaStr, hora]);
-  }
-
-  abrirDetalleTurno(turno: Turno): void {
-    const ft = new Date(turno.fecha_turno);
-    this.abrirDetalleSlot(ft, ft.getHours());
-  }
-
   abrirDiaDesdeMes(dia: Date) {
     this.fechaBase = dia;
     this.vista = 'dia';

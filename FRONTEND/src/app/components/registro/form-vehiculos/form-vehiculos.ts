@@ -437,7 +437,9 @@ export class FormVehiculos {
           this.vehiculoCreado.emit(vehiculoCreado);
           const rt = this.returnTo();
           if (rt) {
-            this.router.navigateByUrl(rt);
+            const destino = this.router.parseUrl(rt);
+            destino.queryParams = { ...destino.queryParams, vehiculoId: vehiculoCreado.id };
+            this.router.navigateByUrl(destino);
             return;
           }
         },

@@ -81,6 +81,11 @@
     background: rgba(0, 0, 0, .02);
   }
 
+  .cerrado {
+    background: repeating-linear-gradient(45deg, #f3f4f6 0 8px, #e5e7eb 8px 16px);
+    cursor: not-allowed;
+  }
+
   .event {
     position: relative;
     margin-top: 6px;
@@ -213,13 +218,16 @@
         'background':'rgba(37,99,235,.10)' 
     } : {}">
     {{ labelHeaderDia(dia) }}
+    <div class="muted" *ngIf="agenda && !diaAbierto(dia)">Cerrado</div>
   </div>
 
   <ng-container *ngFor="let hora of horas">
     <div class="cell time-cell">{{ labelHora(hora) }}</div>
 
-    <div *ngFor="let dia of diasSemana" class="cell day-cell"
-      [ngStyle]="esHoy(dia) ? { 'background':'rgba(37,99,235,.06)' } : {}" (click)="abrirDetalleSlot(dia, hora)">
+    <div *ngFor="let dia of diasSemana" class="cell day-cell" [class.cerrado]="!slotAbierto(dia, hora)"
+      [ngStyle]="esHoy(dia) && slotAbierto(dia, hora) ? { 'background':'rgba(37,99,235,.06)' } : {}"
+      [title]="slotAbierto(dia, hora) ? 'Crear turno en este horario' : ''"
+      (click)="slotAbierto(dia, hora) && crearOrdenEnSlot(dia, hora)">
       <ng-container *ngFor="let t of getTurnosCelda(dia, hora)">
         <div class="event" [ngClass]="'event-' + ($any(t).estado_actual || $any(t).estado || 'pendiente')"
           (click)="abrirDetalle(t); $event.stopPropagation()">
@@ -238,6 +246,7 @@
 
   <div class="cell header-cell" [ngStyle]="{ 'border':'2px solid #2563eb', 'background':'rgba(37,99,235,.10)' }">
     {{ tituloDia() }}
+    <div class="muted" *ngIf="agenda && !diaAbierto(fechaBase)">Cerrado</div>
   </div>
 
   <ng-container *ngFor="let hora of horas">
@@ -245,15 +254,17 @@
     <div class="cell time-cell time-with-btn">
       <span>{{ labelHora(hora) }}</span>
 
-      <button type="button" class="btn-add-slot-left" title="Crear turno en este horario"
+      <button type="button" class="btn-add-slot-left" *ngIf="slotAbierto(fechaBase, hora)" title="Crear turno en este horario"
         (click)="crearOrdenEnSlot(fechaBase, hora)">
         +
       </button>
     </div>
 
     <!-- Columna derecha: Turnos -->
-    <div class="cell day-cell" [ngStyle]="{ 'background':'rgba(37,99,235,.06)' }"
-      (click)="abrirDetalleSlot(fechaBase, hora)">
+    <div class="cell day-cell" [class.cerrado]="!slotAbierto(fechaBase, hora)"
+      [ngStyle]="slotAbierto(fechaBase, hora) ? { 'background':'rgba(37,99,235,.06)' } : {}"
+      [title]="slotAbierto(fechaBase, hora) ? 'Crear turno en este horario' : ''"
+      (click)="slotAbierto(fechaBase, hora) && crearOrdenEnSlot(fechaBase, hora)">
       <ng-container *ngFor="let t of getTurnosCelda(fechaBase, hora)">
         <div class="event" [ngClass]="'event-' + ($any(t).estado_actual || $any(t).estado || 'pendiente')"
           (click)="abrirDetalle(t); $event.stopPropagation()">
