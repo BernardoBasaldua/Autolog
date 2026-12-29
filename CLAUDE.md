@@ -115,11 +115,12 @@ El JWT incluye el claim `role` para que el frontend determine el tipo de usuario
 - `OrdenDeTrabajo`: registra cada intervención mecánica
 - Máquina de estados automática: `pendiente → en_proceso → finalizada / anulada`
 - La transición se determina por `fecha_turno` y `fecha_entrega`
-- Al guardar una OT preventiva, actualiza los campos de próximo servicio del vehículo
+- Al **finalizar** una OT preventiva (la más reciente), actualiza los campos de próximo servicio del vehículo. Sin odómetro no se estima el kilometraje
+- Solo el personal del taller crea órdenes, para su propio taller y con el titular del vehículo. La fecha de entrega no se puede cargar antes de que ocurra el turno
 
 ### `agendas` — Turnos
 - `Agenda` (OneToOne con `Taller`): creada automáticamente por señal Django
-- Configura días laborales (lun-vie), horarios (07:00-18:00, granularidad 1h) y capacidad por franja
+- Cada taller configura sus días (por defecto lunes a sábado) y horarios (por defecto 07:00-18:00, dentro de 06:00-23:00, en punto) desde `/taller/config`. Capacidad por franja: 0 = sin límite
 - Métodos: `verificar_disponibilidad()`, `get_turnos_asignados()`
 
 ### `notificaciones` — WhatsApp proactivo
@@ -247,7 +248,7 @@ pendiente → en_proceso → finalizada
 
 **Órdenes de Trabajo (OT):** Crear/editar/anular/finalizar OTs, máquina de estados, edición restringida al taller responsable, visualización filtrada por cliente/vehículo/patente/fecha
 
-**Turnos (TU):** Lun-vie 07:00-18:00, granularidad 1h, múltiples turnos por franja, asignación manual desde taller, crear OT desde agenda
+**Turnos (TU):** Días y horarios definidos por cada taller (por defecto lunes a sábado, dentro de 06:00-23:00), granularidad 1h, múltiples turnos por franja, asignación manual desde taller, crear OT desde agenda
 
 **Mantenimiento (CM):** Estimación automática de próxima fecha y km, actualización automática al registrar nueva intervención, visualización en dashboard cliente
 
@@ -276,7 +277,7 @@ pendiente → en_proceso → finalizada
 - Registro público de clientes y talleres (con técnico admin en transacción atómica)
 - CRUD completo: clientes, técnicos, talleres, vehículos (marcas/modelos), órdenes de trabajo
 - Máquina de estados de OTs con transiciones automáticas
-- Cálculo automático de próximo service al guardar OT preventiva
+- Cálculo automático de próximo service al finalizar OT preventiva
 - Sistema de permisos de acceso inter-entidades
 - Agenda automática al crear taller (señal Django)
 - Verificación de disponibilidad de turnos
@@ -289,7 +290,7 @@ pendiente → en_proceso → finalizada
 - **`Presupuestos`**: modelo vacío, app comentada en `INSTALLED_APPS`
 - **`SuperUsuario`**: en UML pero no implementado como modelo separado (usa `is_superuser`)
 - **`CliPedirTurno`**: fecha hardcodeada `'2025-08-25'`, extracción manual de tallerId desde URL
-- **`AgendaViewSet`**: `permission_classes = [AllowAny]` marcado como "temporal para pruebas"
+- **`AgendaViewSet`**: la lectura sigue abierta (`AllowAny`, "temporal para pruebas"); modificarla requiere ser técnico de ese taller
 - **Señal de Agenda**: en `agendas/signals.py` pero puede no estar registrada en `apps.py`
 - **Duplicado en `usuarios/urls.py`**: `router.register('clientes', ...)` aparece dos veces
 - **Código legacy comentado**: varias vistas con versiones anteriores sin limpiar

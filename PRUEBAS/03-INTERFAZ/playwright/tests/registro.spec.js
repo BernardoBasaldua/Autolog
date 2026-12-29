@@ -73,11 +73,13 @@ test.describe('REG — Registro de usuarios', () => {
     // El submit button es del tipo submit, no el tab button
     await page.locator('button[type="submit"]').click();
 
-    // Puede redirigir a /cliente o /login, o mostrar mensaje de éxito
-    await page.waitForTimeout(3_000);
-    const url = page.url();
-    const ok = url.includes('/cliente') || url.includes('/login');
-    expect(ok).toBeTruthy();
+    // Vuelve al login y el usuario nuevo puede ingresar
+    await expect(page).toHaveURL(/\/login/);
+    await page.locator('#login-username').fill(`cli_pw_${id}`);
+    await page.locator('#login-password').fill('AutoLog2025!');
+    await page.locator('button[type="submit"]').click();
+    await expect(page).toHaveURL(/\/cliente/);
+    await expect(page.getByText('No tenés vehículos propios registrados.')).toBeVisible();
   });
 
   // ─── CP-REG-04 ──────────────────────────────────────────────────────────────

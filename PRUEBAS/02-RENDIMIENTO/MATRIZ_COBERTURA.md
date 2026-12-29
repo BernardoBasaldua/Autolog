@@ -115,11 +115,11 @@ Las operaciones de creación heredadas usan el serializer y las validaciones de 
 | GET | `/api/talleres/{taller_id}/clientes/` | `talleres/views.py:40` | A | Negocio principal | RF-CL-02/03/06 | Sí · 02 · `GET /api/talleres/{id}/clientes/ (clientes del taller)` (JMX:1212) |
 | GET | `/api/talleres/{taller_id}/vehiculos/` | `talleres/views.py:51` | A | Negocio principal | RF-VH-06, RF-CL-02 | Sí · 02 · `GET /api/talleres/{id}/vehiculos/` (JMX:1024) |
 | GET | `/api/agendas/` | `agendas/views.py:12` · list | P (`AllowAny`) | Negocio principal | RF-TU-01 | Sí · 02 · `GET /api/agendas/ (listado de agendas)` (JMX:1400) |
-| POST | `/api/agendas/` | `agendas/views.py:12` · create | P (`AllowAny`) | No aplica | RF-TU-01 (alta fallida) | No |
+| POST | `/api/agendas/` | `agendas/views.py:12` · create | A, solo técnico del taller | No aplica | RF-TU-01 (alta fallida) | No |
 | GET | `/api/agendas/{agenda_id}/` | `agendas/views.py:12` · retrieve | P (`AllowAny`) | Negocio principal | RF-TU-01 | Sí · 02 · `GET /api/agendas/{id}/ (configuración de agenda)` (JMX:1447) |
-| PUT | `/api/agendas/{agenda_id}/` | `agendas/views.py:12` · update | P (`AllowAny`) | Negocio principal | RF-TU-01 | No |
-| PATCH | `/api/agendas/{agenda_id}/` | `agendas/views.py:12` · partial_update | P (`AllowAny`) | Negocio principal | RF-TU-01 | No |
-| DELETE | `/api/agendas/{agenda_id}/` | `agendas/views.py:12` · destroy | P (`AllowAny`) | Negocio principal | TU (baja de agenda) | No |
+| PUT | `/api/agendas/{agenda_id}/` | `agendas/views.py:12` · update | A, solo técnico del taller | Negocio principal | RF-TU-01 | No |
+| PATCH | `/api/agendas/{agenda_id}/` | `agendas/views.py:12` · partial_update | A, solo técnico del taller | Negocio principal | RF-TU-01 | No |
+| DELETE | `/api/agendas/{agenda_id}/` | `agendas/views.py:12` · destroy | A, solo técnico del taller | Negocio principal | TU (baja de agenda) | No |
 | GET | `/api/agendas/{agenda_id}/turnos-asignados/?fecha=YYYY-MM-DD` | `agendas/views.py:20` | P (`AllowAny`) | Negocio principal | TU (consulta) · caso `TU-02` (servicios) | Sí · 02 · `GET /api/agendas/{id}/turnos-asignados/` (JMX:1880) |
 
 ## Decisiones de clasificación
