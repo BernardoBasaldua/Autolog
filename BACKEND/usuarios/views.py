@@ -499,7 +499,7 @@ class AdministradorTecnicoViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     def crear_orden(self, request, pk=None):
         tecnico = self.get_object()
-        serializer = OrdenDeTrabajoSerializer(data=request.data)
+        serializer = OrdenDeTrabajoSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
         orden = serializer.validated_data
         try:

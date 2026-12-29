@@ -79,6 +79,13 @@ class Agenda(models.Model):
     Contiene la lógica para la gestión de turnos.
     """
 
+    # En el orden de date.weekday()
+    DIAS = ("lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo")
+
+    # Rango dentro del cual cada taller define su horario (RF-TU-01)
+    HORARIO_MINIMO = datetime.time(6, 0)
+    HORARIO_MAXIMO = datetime.time(23, 0)
+
     taller = models.OneToOneField(
         "talleres.Taller", on_delete=models.CASCADE, related_name="agenda"
     )
@@ -115,26 +122,22 @@ class Agenda(models.Model):
         return turnos
 
     def verificar_disponibilidad(self, fecha_hora_propuesta):
-        """Verifica si un slot de tiempo específico está disponible en la agenda."""
-        # 1. Validar que la fecha/hora sea en el futuro
-        # if fecha_hora_propuesta <= timezone.now():
-        #     raise ValueError("No se pueden reservar turnos en el pasado.")
+        """Verifica si un slot está disponible según la agenda del taller (RF-TU-01)."""
+        if timezone.is_aware(fecha_hora_propuesta):
+            fecha_hora_propuesta = timezone.localtime(fecha_hora_propuesta)
 
-        # # 2. Validar si es un día laboral
-        # dias_laborales = [
-        #     self.lunes,
-        #     self.martes,
-        #     self.miercoles,
-        #     self.jueves,
-        #     self.viernes,
-        #     self.sabado,
-        #     self.domingo,
-        # ]
-        # if not dias_laborales[fecha_hora_propuesta.weekday()]:
-        #     raise ValueError("El día seleccionado no es un día laboral.")
+        # 1. Día laborable del taller
+        dia = self.DIAS[fecha_hora_propuesta.weekday()]
+        if not getattr(self, dia):
+            raise ValueError("El taller no atiende el día seleccionado.")
 
-        # 3. Validar si está dentro del horario laboral
-        if not (self.horario_desde <= fecha_hora_propuesta.time() <= self.horario_hasta):
+        # 2. Horarios "en punto"
+        hora = fecha_hora_propuesta.time()
+        if hora.minute or hora.second or hora.microsecond:
+            raise ValueError("Los turnos se asignan en horarios en punto (07:00, 08:00, ...).")
+
+        # 3. Horario del taller (el último turno es el de horario_hasta)
+        if not (self.horario_desde <= hora <= self.horario_hasta):
             raise ValueError("El horario seleccionado está fuera del horario laboral.")
 
         # 4. Validar si hay cupos disponibles en esa franja horaria

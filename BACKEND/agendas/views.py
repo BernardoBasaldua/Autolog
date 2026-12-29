@@ -9,12 +9,38 @@ from .models.agendas import Agenda
 from .serializers import AgendaSerializer
 
 
+class EsTecnicoDelTaller(permissions.BasePermission):
+    """Solo un técnico del taller (o un superusuario) puede modificar su agenda."""
+
+    message = "Solo podés modificar la agenda de tu taller."
+
+    def has_object_permission(self, request, view, obj):
+        if request.user.is_superuser:
+            return True
+        tecnico = getattr(request.user, "tecnico", None)
+        return tecnico is not None and tecnico.taller_id == obj.taller_id
+
+
 class AgendaViewSet(viewsets.ModelViewSet):
     queryset = Agenda.objects.all()
     serializer_class = AgendaSerializer
     # 👇 --- 1. OMITIMOS LA AUTENTICACIÓN POR AHORA ---
     # Dejamos el acceso abierto para poder probar sin tokens.
     permission_classes = [permissions.AllowAny]
+
+    def get_permissions(self):
+        # La lectura sigue abierta; los cambios de días y horarios, no.
+        if self.request.method in permissions.SAFE_METHODS:
+            return super().get_permissions()
+        return [permissions.IsAuthenticated(), EsTecnicoDelTaller()]
+
+    def get_queryset(self):
+        """Admite ?taller=<id> para obtener la agenda de un taller."""
+        qs = super().get_queryset()
+        taller = self.request.query_params.get("taller")
+        if taller is not None:
+            qs = qs.filter(taller_id=taller) if taller.isdecimal() else qs.none()
+        return qs
 
     @action(detail=True, methods=["get"], url_path="turnos-asignados")
     def turnos_asignados(self, request, pk=None):

@@ -13,7 +13,7 @@ from vehiculos.serializers import VehiculoSerializer
 
 
 class TallerViewSet(viewsets.ModelViewSet):
-    queryset = Taller.objects.all()
+    queryset = Taller.objects.select_related("agenda")  # para horarioAtencion
     serializer_class = TallerSerializer
 
     def perform_destroy(self, instance: Taller):

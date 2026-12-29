@@ -159,10 +159,20 @@ class OrdenDeTrabajo(models.Model):
 
     def calcular_kilometraje_siguiente_servicio(self):
         if self.mantenimiento == self.PREVENTIVO and self.fecha_turno:
+            # Sin odómetro (0) no hay desde dónde calcular
             self.kilometraje_siguiente_servicio = (
                 self.kilometraje + self.vehiculo.intervalo_servicio_km
+                if self.kilometraje else None
             )
         
+
+    def es_ultimo_preventivo_realizado(self):
+        if self.mantenimiento != self.PREVENTIVO or self.estado != self.FINALIZADA:
+            return False
+        return not OrdenDeTrabajo.objects.filter(
+            vehiculo_id=self.vehiculo_id, mantenimiento=self.PREVENTIVO,
+            estado=self.FINALIZADA, fecha_turno__gt=self.fecha_turno,
+        ).exists()
 
     def save(self, *args, **kwargs):
         self.calcular_fecha_siguiente_servicio()
@@ -183,8 +193,8 @@ class OrdenDeTrabajo(models.Model):
 
         super().save(*args, **kwargs)
 
-        # Solo actualizo el vehículo si es preventivo
-        if self.mantenimiento == self.PREVENTIVO:
+        # El vehículo se actualiza con el último preventivo realizado (RF-CM-02), no al agendarlo
+        if self.es_ultimo_preventivo_realizado():
             self.vehiculo.kilometraje_prox_servicio = self.kilometraje_siguiente_servicio
             self.vehiculo.fecha_prox_servicio = self.fecha_siguiente_servicio
             self.vehiculo.save(update_fields=['kilometraje_prox_servicio', 'fecha_prox_servicio'])
